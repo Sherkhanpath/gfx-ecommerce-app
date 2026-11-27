@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8"><title>Template check</title>
+<body style="margin:0;background:#ddd;font-family:sans-serif"><div id="o" style="display:flex;gap:24px;padding:16px;align-items:flex-start"></div>
+<script type="module">
+import { generatedTemplate } from "/src/data/phoneTemplate.js";
+import { generateSideFile } from "/src/data/phoneSide.js";
+const ID = "apple-iphone-17-pro-max";
+const show = (label, blob) => { const d = document.createElement("div"); d.style.textAlign = "center";
+  d.innerHTML = `<div style="margin-bottom:6px;font-weight:600">${label}</div><img style="height:760px;background:#fff;border:1px solid #999" src="${URL.createObjectURL(blob)}">`; o.append(d); };
+const toBlob = (c) => new Promise((r) => c.toBlob(r, "image/png"));
+try {
+const cv = document.createElement("canvas"); cv.width = 1500; cv.height = 3000;
+const g = cv.getContext("2d"); const gr = g.createLinearGradient(0, 0, 1500, 3000);
+gr.addColorStop(0, "#ff7a18"); gr.addColorStop(.45, "#c2185b"); gr.addColorStop(1, "#1a237e"); g.fillStyle = gr; g.fillRect(0, 0, 1500, 3000);
+g.fillStyle = "rgba(255,255,255,.18)"; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(300 + i * 130, 1000 + (i % 3) * 500, 260, 0, 7); g.fill(); }
+g.fillStyle = "#fff"; g.font = "bold 220px sans-serif"; g.textAlign = "center"; g.fillText("TEST", 750, 1700); g.font = "120px sans-serif"; g.fillText("cover design", 750, 1880);
+const coverBlob = await toBlob(cv); show("1. Cover design", coverBlob);
+const tpl = new Image(); tpl.src = generatedTemplate(ID); await tpl.decode();
+const w = tpl.naturalWidth, h = tpl.naturalHeight;
+const bc = document.createElement("canvas"); bc.width = w; bc.height = h; const b = bc.getContext("2d", { willReadFrequently: true });
+const k = Math.max(w / 1500, h / 3000); b.drawImage(cv, (w - 1500 * k) / 2, (h - 3000 * k) / 2, 1500 * k, 3000 * k);
+const t = document.createElement("canvas"); t.width = w; t.height = h; const tc = t.getContext("2d", { willReadFrequently: true }); tc.drawImage(tpl, 0, 0);
+const tp = tc.getImageData(0, 0, w, h).data, out = new Uint8Array(w * h), st = [];
+const seed = (x, y) => { const i = y * w + x; if (!out[i] && tp[i * 4 + 3] < 30) { out[i] = 1; st.push(i); } };
+for (let x = 0; x < w; x++) { seed(x, 0); seed(x, h - 1); } for (let y = 0; y < h; y++) { seed(0, y); seed(w - 1, y); }
+while (st.length) { const i = st.pop(), x = i % w, y = (i - x) / w; if (x > 0) seed(x - 1, y); if (x < w - 1) seed(x + 1, y); if (y > 0) seed(x, y - 1); if (y < h - 1) seed(x, y + 1); }
+const d = b.getImageData(0, 0, w, h); for (let i = 0; i < w * h; i++) if (out[i]) d.data[i * 4 + 3] = 0; b.putImageData(d, 0, 0); b.drawImage(tpl, 0, 0);
+show("2. Back (design in template)", await toBlob(bc));
+const S = document.createElement("canvas"); S.width = 120; S.height = 1500; const s = S.getContext("2d");
+const sg = s.createLinearGradient(30, 0, 90, 0); sg.addColorStop(0, "#f2f2f4"); sg.addColorStop(.25, "#9a9ca3"); sg.addColorStop(.6, "#5d5f66"); sg.addColorStop(1, "#d6d7dc");
+s.fillStyle = sg; s.beginPath(); s.roundRect(30, 20, 60, 1460, 8); s.fill();
+s.fillStyle = "#777b83"; [[190, 40], [290, 90], [420, 90]].forEach(([y, hh]) => s.fillRect(22, y, 10, hh)); s.fillRect(88, 330, 10, 150);
+s.fillStyle = "#3a3b40"; s.beginPath(); s.roundRect(88, 60, 22, 330, 6); s.fill();
+const side = await generateSideFile(ID, new File([coverBlob], "cover.png", { type: "image/png" }), generatedTemplate(ID), URL.createObjectURL(await toBlob(S)));
+show("3. Side (color from Back edge)", side);
+} catch (e) { document.body.append("Error: " + e.message); }
+</script>
