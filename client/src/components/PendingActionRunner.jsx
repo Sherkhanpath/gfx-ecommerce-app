@@ -3,7 +3,7 @@ import { useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useCart } from "../context/CartContext.jsx";
 import { useWishlist } from "../context/WishlistContext.jsx";
-import { useProductPopup } from "../context/ProductPopupContext.jsx";
+import useOpenProduct from "../hooks/useOpenProduct.js";
 import { useToast } from "./Toast.jsx";
 import { getProducts } from "../services/productService.js";
 import { pid, toCard } from "../data/productCards.js";
@@ -15,7 +15,7 @@ export default function PendingActionRunner() {
   const { pathname, search } = useLocation();
   const cart = useCart();
   const wishlist = useWishlist();
-  const openProduct = useProductPopup();
+  const openProduct = useOpenProduct();
   const showToast = useToast();
 
   useEffect(() => {

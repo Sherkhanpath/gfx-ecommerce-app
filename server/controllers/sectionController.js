@@ -1,6 +1,7 @@
 import Setting from "../models/Setting.js";
 import Product from "../models/Product.js";
-import { customModules, allSectionKeys } from "../utils/modules.js";
+import { BUILTIN_SECTIONS, customModules } from "../utils/modules.js";
+import { isTShirtCategory, TSHIRT_CATEGORY, TSHIRT_CATEGORY_KEY, TSHIRT_CATEGORY_PATTERN } from "../utils/tshirt.js";
 
 export const KEYS = ["top", "nameVibe", "deal", "all", "reels", "coupleCase", "nameCase"];
 
@@ -102,26 +103,52 @@ export const setSection = async (req, res) => {
 // Titles come from the Customize page (English falls back to the module's own title). Customize "Hidden" is ignored here.
 const ACTIVE = { status: { $ne: "inactive" }, hidden: { $ne: true } };
 const PUBLIC_FIELDS = "-sku -createdAt -updatedAt -__v";
-async function categoryList() {
+const shirtCategory = { key: TSHIRT_CATEGORY_KEY, titleEn: TSHIRT_CATEGORY, titleHi: "" };
+
+async function categoryMenu() {
   const doc = await Setting.findOne();
-  const custom = (doc?.customModules || []).map((m) => [m.key, m.title]);
-  const titles = { ...TITLES, ...Object.fromEntries(custom) };
-  const counts = Object.fromEntries((await Product.aggregate([{ $match: ACTIVE }, { $group: { _id: "$section", n: { $sum: 1 } } }])).map((c) => [c._id, c.n]));
-  return (await allSectionKeys()).map((key) => {
+  const sections = [
+    ...BUILTIN_SECTIONS.map((key) => ({ key, title: TITLES[key] })),
+    ...(doc?.customModules || []),
+  ];
+  const modules = [];
+  const shirtSections = [];
+  for (const { key, title } of sections) {
     const saved = doc?.moduleConfig?.find((m) => m.key === key);
-    return { key, titleEn: saved?.titleEn || titles[key], titleHi: saved?.titleHi || "", count: counts[key] || 0 };
-  });
+    const titleEn = saved?.titleEn || title;
+    const titleHi = saved?.titleHi || "";
+    if (key === TSHIRT_CATEGORY_KEY || isTShirtCategory(titleEn) || isTShirtCategory(titleHi)) {
+      shirtSections.push(key);
+    } else {
+      modules.push({ key, titleEn, titleHi });
+    }
+  }
+  // Keep module memberships as stored. A product that matches both clauses appears once.
+  const shirtMatch = { $or: [{ category: TSHIRT_CATEGORY_PATTERN }, { section: { $in: shirtSections } }] };
+  return { modules, shirtSections, shirtMatch };
 }
 
 // GET /api/sections/categories  (public) -> [{ key, titleEn, titleHi, count }] only sections with at least one Active product
 export const getCategories = async (req, res) => {
-  res.json((await categoryList()).filter((c) => c.count > 0));
+  const { modules, shirtMatch } = await categoryMenu();
+  const [rows, count] = await Promise.all([
+    Product.aggregate([{ $match: ACTIVE }, { $group: { _id: "$section", n: { $sum: 1 } } }]),
+    Product.countDocuments({ ...ACTIVE, ...shirtMatch }),
+  ]);
+  const counts = new Map(rows.map(({ _id, n }) => [_id, n]));
+  const categories = modules.map((module) => ({ ...module, count: counts.get(module.key) || 0 }));
+  categories.push({ ...shirtCategory, count });
+  res.json(categories.filter((category) => category.count > 0));
 };
 
 // GET /api/sections/categories/:key/products  (public) -> { key, titleEn, titleHi, count, products }
 export const getCategoryProducts = async (req, res) => {
-  const cat = (await categoryList()).find((c) => c.key === req.params.key);
+  const { key } = req.params;
+  const { modules, shirtSections, shirtMatch } = await categoryMenu();
+  const isShirt = key === TSHIRT_CATEGORY_KEY || shirtSections.includes(key);
+  const cat = isShirt ? shirtCategory : modules.find((module) => module.key === key);
   if (!cat) return res.status(404).json({ message: "Section not found" });
-  const products = await Product.find({ ...ACTIVE, section: cat.key }).select(PUBLIC_FIELDS).sort({ createdAt: -1 });
-  res.json({ ...cat, products });
+  const match = isShirt ? shirtMatch : { section: cat.key };
+  const products = await Product.find({ ...ACTIVE, ...match }).select(PUBLIC_FIELDS).sort({ createdAt: -1 });
+  res.json({ ...cat, count: products.length, products });
 };

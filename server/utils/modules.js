@@ -1,4 +1,5 @@
 import Setting from "../models/Setting.js";
+import { isTShirtCategory, TSHIRT_CATEGORY } from "./tshirt.js";
 
 export const BUILTIN_SECTIONS = ["top", "nameVibe", "deal", "coupleCase", "nameCase"];
 
@@ -18,7 +19,25 @@ const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g
 export async function ensureModule(rawTitle) {
   const title = String(rawTitle || "").trim().replace(/\s+/g, " ").slice(0, 60);
   if (!title) return null;
-  const list = await customModules();
+  const doc = await Setting.findOne().lean();
+  const list = doc?.customModules || [];
+  if (isTShirtCategory(title)) {
+    const configured = list.find(({ key }) => {
+      const saved = doc?.moduleConfig?.find((m) => m.key === key);
+      return isTShirtCategory(saved?.titleEn) || isTShirtCategory(saved?.titleHi);
+    });
+    const existing = list.find((m) => m.title.trim().replace(/\s+/g, " ").toLowerCase() === title.toLowerCase())
+      || list.find((m) => m.title === TSHIRT_CATEGORY)
+      || configured || list.find((m) => isTShirtCategory(m.title));
+    if (existing) return existing;
+
+    const base = `m_${slug(TSHIRT_CATEGORY)}`;
+    let key = base;
+    for (let suffix = 2; list.some((m) => m.key === key); suffix++) key = `${base}-${suffix}`;
+    const mod = { key, title: TSHIRT_CATEGORY };
+    await Setting.findOneAndUpdate({}, { $addToSet: { customModules: mod } }, { upsert: true });
+    return mod;
+  }
   const found = list.find((m) => m.title.toLowerCase() === title.toLowerCase());
   if (found) return found;
   const builtin = ["Top Selling Products", "Your Name, Your Vibe", "Exclusive Deal Of The Week", "Couple Case", "Name Case", "All Products"];

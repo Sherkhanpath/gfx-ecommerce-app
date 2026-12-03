@@ -9,8 +9,9 @@ import { toCard } from "../data/productCards.js";
 import useProducts from "../hooks/useProducts.js";
 import { deviceLabel } from "../data/phones.js";
 import useDialog from "../hooks/useDialog.js";
-import useRequireLogin from "../hooks/useRequireLogin.js";
+import useOpenProduct from "../hooks/useOpenProduct.js";
 import { useLanguage } from "../context/LanguageContext.jsx";
+import { TSHIRT_CATEGORY } from "../data/productCategories.js";
 
 // Every word typed must appear in the title or keywords
 export function searchProducts(list, q) {
@@ -32,7 +33,7 @@ export default function SearchOverlay({ onClose }) {
   const [query, setQuery] = useState("");
   const [allDevices, setAllDevices] = useState(false);
   const [selected, setSelected] = useState(null);
-  const requireLogin = useRequireLogin();
+  const openProduct = useOpenProduct(setSelected);
   const { t } = useLanguage();
 
   // 300ms debounce
@@ -90,14 +91,14 @@ export default function SearchOverlay({ onClose }) {
               results.slice(0, 30).map((p) => (
                 <li key={p.id}>
                   <button
-                    onClick={() => requireLogin({ type: "open-product", productId: p.id }) && setSelected(p)}
+                    onClick={() => openProduct(p)}
                     className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-gray-100"
                   >
                     <SmartImage
                       src={p.image}
                       fallbacks={p.fallbacks}
                       alt=""
-                      variant={p.designs ? "bundle" : "case"}
+                      variant={p.category === TSHIRT_CATEGORY ? "product" : p.designs ? "bundle" : "case"}
                       design={p.design}
                       designs={p.designs}
                       hue={p.hue}

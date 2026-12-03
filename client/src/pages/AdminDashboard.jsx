@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { Menu, X } from "lucide-react";
+import { Menu, Shirt, Smartphone, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useLanguage } from "../context/LanguageContext.jsx";
 import { checkImage, prepareCoverArtwork, templateShapeError } from "../data/imageCheck.js";
@@ -13,7 +13,8 @@ import { cloudinaryUrl } from "../utils/cloudinaryUrl.js";
 import { generatedTemplate, generatedTemplateFile } from "../data/phoneTemplate.js";
 import { generateSideFile } from "../data/phoneSide.js";
 import { BRAND_MODELS, brandOfModel, findBrand, modelLabel } from "../data/devices.js";
-import { SECTION_LIST, calcDiscount, imageUrl, isHidden, sectionKey, sectionTitle } from "../data/productCards.js";
+import { SECTION_LIST, imageUrl, isHidden, sectionKey, sectionTitle } from "../data/productCards.js";
+import { TSHIRT_CATEGORY } from "../data/productCategories.js";
 import { formatPrice } from "../data/products.js";
 import { addProduct, deleteProduct, toggleVisibility, updateProduct } from "../services/productService.js";
 import useProducts from "../hooks/useProducts.js";
@@ -26,9 +27,14 @@ import ReelsTab from "../admin/ReelsTab.jsx";
 import DeviceCoversTab from "../admin/DeviceCoversTab.jsx";
 import SectionsTab from "../admin/SectionsTab.jsx";
 import GroupedProducts from "../admin/GroupedProducts.jsx";
+import ImageZoom from "../admin/ImageZoom.jsx";
+import { CoverProductFields, Field, useProductModule } from "../admin/ProductFormFields.jsx";
+import TShirtForm from "../admin/TShirtForm.jsx";
+import PilotCoverForm from "../admin/PilotCoverForm.jsx";
+import { productDetailPath } from "../config.js";
 
 // Product sections plus the Banners and Instagram Reels tabs
-const ADD_KEY = "add"; // the one Add Product form + the list of all products
+const ADD_KEY = "add";
 const ALL_KEY = "all"; // every product of every section
 const BANNERS_KEY = "banners";
 const REELS_KEY = "reels";
@@ -36,7 +42,11 @@ const DEVICE_KEY = "deviceCovers";
 const SECTIONS_KEY = "sections"; // admin "Customize" page (order, Visible / Hidden, titles, product limit)
 const TABS = [{ key: ADD_KEY, title: "Add Product" }, { key: ALL_KEY, title: "All Products" }, ...SECTION_LIST, { key: BANNERS_KEY, title: "Banners" }, { key: REELS_KEY, title: "Instagram Reels" }, { key: DEVICE_KEY, title: "Device Covers" }];
 
-const EMPTY = { description: "", section: "", oldRate: "", newRate: "", stock: "0", status: "active" };
+const EMPTY = { description: "", oldRate: "", newRate: "", stock: "0", status: "active" };
+const PRODUCT_CATEGORIES = [
+  { name: "Phone Cover", icon: Smartphone, Form: PhoneCoverForm },
+  { name: TSHIRT_CATEGORY, icon: Shirt, Form: TShirtForm },
+];
 
 // Checkered background behind the cover preview (shows the transparent print area)
 const checkered = {
@@ -45,21 +55,6 @@ const checkered = {
   backgroundPosition: "0 0,0 8px,8px -8px,-8px 0",
   backgroundColor: "#fff",
 };
-
-const inputCls = (err) =>
-  `w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#E8731A]/40 ${
-    err ? "border-red-500" : "border-gray-300"
-  }`;
-
-function Field({ label, error, children }) {
-  return (
-    <div>
-      <label className="mb-1 block text-sm font-medium text-gray-700">{label}</label>
-      {children}
-      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
-    </div>
-  );
-}
 
 // width x height of an image url (null until loaded)
 function useImageSize(url) {
@@ -173,30 +168,6 @@ function ViewCard({ label, model, children, busy, onGenerate, onReplace, replace
   );
 }
 
-// Larger view of one picture (Side), styled like CoverZoom
-function ImageZoom({ label, src, onClose }) {
-  useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return createPortal(
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={`${label} preview`} className="max-h-[92vh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl">
-        <div className="flex items-start justify-between gap-3">
-          <h3 className="font-semibold text-[#4A0E1E]">{label}</h3>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-full bg-gray-100 p-1.5 hover:bg-gray-200"><X size={18} /></button>
-        </div>
-        <div className="mx-auto mt-3 max-w-[16rem] overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
-          <img src={src} alt={label} className="w-full" />
-        </div>
-        <button type="button" onClick={onClose} className="mt-4 w-full rounded-lg bg-[#4A0E1E] py-2 text-sm font-semibold text-white hover:opacity-90">Close</button>
-      </div>
-    </div>,
-    document.body
-  );
-}
-
 // Back view = the design inside the model's template (shown automatically); its Replace changes the design picture
 function BackCard({ image, template, model, busy, onGenerate, onReplace }) {
   const mask = useOutlineMask(template);
@@ -222,21 +193,14 @@ function BackCard({ image, template, model, busy, onGenerate, onReplace }) {
 }
 
 // Add / edit form. `product` is set when editing. `onDone` closes the form and reloads the list.
-function ProductForm({ onClose, onDone, product, modules = [] }) {
+function PhoneCoverForm({ onClose, onDone, product, modules }) {
   const showToast = useToast();
   const { t } = useLanguage();
-  // "Show in Module": No = pick an existing module; Yes = type a new module name (created on Save, then listed in the dropdown)
-  const [showNew, setShowNew] = useState(false);
-  const [newName, setNewName] = useState("");
-  const newTitle = newName.trim().replace(/\s+/g, " ");
-  const allModules = [...SECTION_LIST, ...modules];
-  const sameAsExisting = allModules.find((s) => s.title.toLowerCase() === newTitle.toLowerCase());
-  const NEW_VALUE = "__new";
+  const module = useProductModule(product?.section, modules);
   const [v, setV] = useState(
     product
       ? {
           description: product.description || product.name || "",
-          section: sectionKey(product.section),
           oldRate: String(product.oldRate),
           newRate: String(product.newRate),
           stock: String(product.countInStock ?? 0),
@@ -429,8 +393,6 @@ function ProductForm({ onClose, onDone, product, modules = [] }) {
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  // Preview only: the server calculates the real discount
-  const discount = calcDiscount(v.oldRate, v.newRate);
   const rateError =
     v.oldRate !== "" && v.newRate !== "" && !(Number(v.newRate) < Number(v.oldRate))
       ? "New rate must be lower than Old rate"
@@ -480,16 +442,15 @@ function ProductForm({ onClose, onDone, product, modules = [] }) {
     if (!v.description.trim()) er.description = "Description is required";
     if (!/^\d+$/.test(String(v.stock).trim())) er.stock = "Stock must be a whole number, 0 or more";
     if (!modelIds.length) er.device = "Select at least one model";
-    if (showNew && !newTitle) er.newName = "Enter the module name";
-    if (!showNew && !v.section) er.section = "Select a module";
     if (v.oldRate === "") er.oldRate = "Enter the old rate";
     else if (!(Number(v.oldRate) > 0)) er.oldRate = "Old rate must be more than 0";
     if (v.newRate === "") er.newRate = "Enter the new rate";
     else if (!(Number(v.newRate) > 0)) er.newRate = "New rate must be more than 0";
     else if (rateError) er.newRate = rateError;
     if (!file && !product) er.file = pending.length ? "Generate a template first, then upload the cover design image." : "Upload the cover design image.";
+    const validModule = module.validate();
     setErrors(er);
-    if (Object.keys(er).length) return;
+    if (!validModule || Object.keys(er).length) return;
 
     // FormData with the real File (the browser sets Content-Type). No image field = keep the current one.
     const fd = new FormData();
@@ -497,8 +458,7 @@ function ProductForm({ onClose, onDone, product, modules = [] }) {
     fd.append("stock", v.stock);
     fd.append("status", v.status);
     fd.append("modelIds", JSON.stringify(modelIds)); // device text and brand are worked out on the server
-    if (showNew && newTitle && !sameAsExisting) fd.append("newModule", newTitle); // server creates it and uses it
-    fd.append("section", showNew && newTitle ? (sameAsExisting ? sameAsExisting.key : NEW_VALUE) : v.section);
+    module.append(fd);
     fd.append("oldRate", v.oldRate);
     fd.append("newRate", v.newRate);
     if (file) fd.append("image", file);
@@ -512,7 +472,7 @@ function ProductForm({ onClose, onDone, product, modules = [] }) {
       if (product) await updateProduct(product._id, fd);
       else await addProduct(fd);
       showToast(product ? "Product updated" : "Product added");
-      onDone(showNew && newTitle && !sameAsExisting);
+      onDone(module.createsModule);
     } catch (ex) {
       if (!ex.handled) showToast(ex.message || "Something went wrong", "error");
       setSaving(false);
@@ -523,100 +483,12 @@ function ProductForm({ onClose, onDone, product, modules = [] }) {
     <form onSubmit={submit} noValidate className="space-y-4 rounded-lg bg-white p-5 shadow-sm">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-[#4A0E1E]">{product ? "Edit Product" : "Add Product"}</h2>
-        {product && (
-          <button type="button" onClick={onClose} disabled={saving} className="text-sm text-gray-500 hover:underline">
-            Cancel edit
-          </button>
-        )}
+        <button type="button" onClick={onClose} disabled={saving} className="text-sm text-gray-500 hover:underline">
+          {product ? "Cancel edit" : "Back to categories"}
+        </button>
       </div>
 
-      {/* Part 1: the product details */}
-      <div className="grid gap-4 sm:grid-cols-2">
-        {product?.sku && (
-          <Field label="SKU">
-            <input readOnly tabIndex={-1} value={product.sku} className="w-full cursor-not-allowed rounded-lg border border-gray-300 bg-gray-100 px-3 py-2.5 text-sm text-gray-700 outline-none" />
-          </Field>
-        )}
-        <Field label="Description" error={errors.description}>
-          <textarea rows={3} className={inputCls(errors.description)} value={v.description} onChange={set("description")} />
-        </Field>
-        <Field label="Module" error={errors.section}>
-          <select
-            className={inputCls(errors.section)}
-            value={showNew && newTitle ? (sameAsExisting ? sameAsExisting.key : NEW_VALUE) : v.section}
-            onChange={(e) => {
-              if (showNew) { setShowNew(false); setNewName(""); }
-              set("section")(e);
-            }}
-          >
-            <option value="">Select a module</option>
-            {allModules.map((s) => (
-              <option key={s.key} value={s.key}>{s.title}</option>
-            ))}
-            {showNew && newTitle && !sameAsExisting && <option value={NEW_VALUE}>{newTitle}</option>}
-          </select>
-          <button
-            type="button"
-            onClick={() => setShowNew(true)}
-            className="mt-2 rounded-lg border border-[#4A0E1E] px-3 py-1.5 text-xs font-semibold text-[#4A0E1E] hover:bg-[#4A0E1E] hover:text-white"
-          >
-            + Create New Section
-          </button>
-        </Field>
-        <div>
-          <span className="mb-1 block text-sm font-medium text-gray-700">Show in Module</span>
-          <div className="flex gap-5 py-2 text-sm">
-            {[["No", false], ["Yes", true]].map(([label, val]) => (
-              <label key={label} className="flex items-center gap-1.5">
-                <input
-                  type="radio"
-                  name="showInModule"
-                  checked={showNew === val}
-                  onChange={() => { setShowNew(val); if (!val) setNewName(""); setErrors((er) => ({ ...er, newName: undefined })); }}
-                />
-                {label}
-              </label>
-            ))}
-          </div>
-        </div>
-        {showNew && (
-          <Field label="Module heading / name" error={errors.newName}>
-            <input
-              className={inputCls(errors.newName)}
-              value={newName}
-              maxLength={60}
-              placeholder="e.g. New Arrivals"
-              autoFocus
-              onChange={(e) => { setNewName(e.target.value); setErrors((er) => ({ ...er, newName: undefined, section: undefined })); }}
-            />
-            <p className="mt-1 text-xs text-gray-500">This name is added to the Module dropdown, saved with the product, and shown as a new module on the user side.</p>
-          </Field>
-        )}
-        <Field label="Old rate" error={errors.oldRate}>
-          <input type="number" min="0" className={inputCls(errors.oldRate)} value={v.oldRate} onChange={set("oldRate")} />
-        </Field>
-        <Field label="New rate" error={errors.newRate || rateError}>
-          <input type="number" min="0" className={inputCls(errors.newRate || rateError)} value={v.newRate} onChange={set("newRate")} />
-        </Field>
-        <Field label="Discount (%)">
-          <input
-            readOnly
-            tabIndex={-1}
-            value={discount === "" ? "" : `${discount}`}
-            placeholder="Auto"
-            className="w-full cursor-not-allowed rounded-lg border border-gray-300 bg-gray-100 px-3 py-2.5 text-sm text-gray-700 outline-none"
-          />
-        </Field>
-        <Field label="Stock" error={errors.stock}>
-          <input type="number" min="0" step="1" className={inputCls(errors.stock)} value={v.stock} onChange={set("stock")} />
-        </Field>
-        <Field label="Status">
-          <select className={inputCls(false)} value={v.status} onChange={set("status")}>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </select>
-        </Field>
-      </div>
+      <CoverProductFields product={product} values={v} errors={errors} rateError={rateError} onChange={set} module={module} />
 
       {/* Part 2: device -> models (one or many) -> each model's template -> the design image */}
       <div className="space-y-4 rounded-lg border border-gray-200 p-4">
@@ -848,7 +720,7 @@ export default function AdminDashboard() {
   const { modules, reload: reloadModules } = useModules(); // admin-created modules appear as tabs
   const [tab, setTab] = useState(ADD_KEY); // ADD_KEY, ALL_KEY or a section key
   const [q, setQ] = useState(""); // search in the All Products tab
-  const [form, setForm] = useState(null); // null | { product? }
+  const [form, setForm] = useState(null);
   const [formRound, setFormRound] = useState(0); // bumped after a save: the form starts fresh (not stuck on "Saving...")
   const [sidebar, setSidebar] = useState(false);
   const [toDelete, setToDelete] = useState(null);
@@ -867,6 +739,7 @@ export default function AdminDashboard() {
   const isReels = tab === REELS_KEY;
   const isDevice = tab === DEVICE_KEY;
   const isSections = tab === SECTIONS_KEY;
+  const CategoryForm = form?.category.Form;
 
   // 401 / 403 are already handled globally (redirect); other errors become a toast
   const fail = (ex) => !ex.handled && showToast(ex.message || "Something went wrong", "error");
@@ -911,10 +784,11 @@ export default function AdminDashboard() {
   );
   const isProductTab = isAdd || isAll || !(isBanners || isReels || isDevice || isSections);
 
-  // Edit always opens the one form on the Add Product tab
+  // Legacy products use the phone cover form.
   const startEdit = (product) => {
     setTab(ADD_KEY);
-    setForm({ product });
+    const category = PRODUCT_CATEGORIES.find(({ name }) => name === product.category) || PRODUCT_CATEGORIES[0];
+    setForm({ category: productDetailPath(product._id) ? { ...category, Form: PilotCoverForm } : category, product });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -1010,22 +884,36 @@ export default function AdminDashboard() {
           <ReelsTab />
         ) : (
           <>
-            {isAdd && (
+            {isAdd && (CategoryForm ? (
               <div className="mb-6">
-                <ProductForm
-                  key={`${form?.product ? form.product._id : "new"}-${formRound}`}
-                  product={form?.product}
+                <CategoryForm
+                  key={`${form.product?._id || form.category.name}-${formRound}`}
+                  product={form.product}
                   onClose={() => setForm(null)}
                   modules={modules}
                   onDone={(moduleAdded) => {
                     if (moduleAdded) reloadModules(); // new module -> dropdown + tab
-                    setForm(null);
+                    setForm(CategoryForm === PilotCoverForm ? null : { category: form.category });
                     setFormRound((n) => n + 1);
                     reload(true); // the product is already live for users; the list below refreshes
                   }}
                 />
               </div>
-            )}
+            ) : (
+              <div className="grid grid-cols-2 gap-4">
+                {PRODUCT_CATEGORIES.map((category) => (
+                  <button
+                    key={category.name}
+                    type="button"
+                    onClick={() => setForm({ category })}
+                    className="flex items-center gap-3 rounded-lg bg-white p-4 text-left text-sm font-semibold text-[#4A0E1E] shadow-sm ring-1 ring-gray-200 hover:ring-[#E8731A] focus-visible:outline-[#E8731A] sm:p-5"
+                  >
+                    <category.icon size={24} aria-hidden="true" />
+                    {category.name}
+                  </button>
+                ))}
+              </div>
+            ))}
             {isAll && (
               <input
                 value={q}

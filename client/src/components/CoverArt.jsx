@@ -151,14 +151,14 @@ const BUTTONS = [
 // no extra frame, shadow, buttons, cropping or resizing of the template).
 // `frame` (width / height, e.g. 3 / 4) puts the phone inside a fixed-size box, centred and never cropped,
 // so every card / popup has the same picture size whatever the template's own proportions.
-export function CoverPhoto({ image, template, mask, frame, width }) {
-  return <CoverArt image={image} template={template} mask={mask} frame={frame} width={width} />;
+export function CoverPhoto({ image, template, mask, frame, width, artworkFit }) {
+  return <CoverArt image={image} template={template} mask={mask} frame={frame} width={width} artworkFit={artworkFit} />;
 }
 
 // The cover picture: artwork under, the model's template PNG on top (frame + camera cutout).
 // Without a template only the artwork is shown. `mask` comes from useOutlineMask(template).
 // width = Cloudinary width of the pictures (400 card, 800 popup)
-export default function CoverArt({ image, template, mask, frame, width = 400 }) {
+export default function CoverArt({ image, template, mask, frame, width = 400, artworkFit = "cover" }) {
   const tplSrc = template ? cloudinaryUrl(template, width) : "";
   const [ratio, setRatio] = useState(ratioCache.get(tplSrc) ?? 0.5); // width / height, taken from the template
 
@@ -202,7 +202,7 @@ export default function CoverArt({ image, template, mask, frame, width = 400 }) 
             loading="lazy"
             decoding="async"
             draggable={false}
-            className="absolute inset-0 h-full w-full object-cover"
+            className={`absolute inset-0 h-full w-full ${artworkFit === "contain" ? "object-contain" : "object-cover"}`}
             style={mask ? { WebkitMaskImage: `url(${mask})`, maskImage: `url(${mask})`, WebkitMaskSize: "100% 100%", maskSize: "100% 100%" } : undefined}
           />
           <img src={tplSrc} alt="" width={width} height={h} loading="lazy" decoding="async" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-fill" />

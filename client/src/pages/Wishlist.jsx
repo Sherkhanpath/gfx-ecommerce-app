@@ -8,7 +8,7 @@ import { useCart } from "../context/CartContext.jsx";
 import { useWishlist } from "../context/WishlistContext.jsx";
 import { formatPrice } from "../data/products.js";
 import { pid, toCard } from "../data/productCards.js";
-import { useProductPopup } from "../context/ProductPopupContext.jsx";
+import useOpenProduct from "../hooks/useOpenProduct.js";
 import { useLanguage } from "../context/LanguageContext.jsx";
 
 // /wishlist: saved products with Add to Cart and Remove (login required, see App.jsx)
@@ -17,7 +17,7 @@ export default function Wishlist() {
   const { items, loading, toggle } = useWishlist();
   const { add } = useCart();
   const navigate = useNavigate();
-  const openProduct = useProductPopup();
+  const openProduct = useOpenProduct();
 
   return (
     <>

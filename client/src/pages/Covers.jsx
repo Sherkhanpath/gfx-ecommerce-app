@@ -10,6 +10,7 @@ import { Reveal, SkeletonCard, useFakeLoading } from "../components/Skeleton.jsx
 import { useDevice } from "../context/DeviceContext.jsx";
 import { productsForDevice } from "../data/products.js";
 import { toCard } from "../data/productCards.js";
+import { TSHIRT_CATEGORY } from "../data/productCategories.js";
 import useProducts from "../hooks/useProducts.js";
 import { ErrorState } from "../components/SectionState.jsx";
 import { deviceLabel } from "../data/phones.js";
@@ -22,7 +23,7 @@ export default function Covers() {
   const { t } = useLanguage();
   const { device, clearDevice, openSelector } = useDevice();
   const { products: raw, loading: fetching, error, reload } = useProducts();
-  const allProducts = useMemo(() => raw.map(toCard), [raw]);
+  const allProducts = useMemo(() => raw.filter((p) => p.category !== TSHIRT_CATEGORY).map(toCard), [raw]);
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [sort, setSort] = useState("popular");
   const [drawer, setDrawer] = useState(false);

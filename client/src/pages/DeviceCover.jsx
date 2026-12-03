@@ -6,8 +6,7 @@ import DeviceSelector from "../components/DeviceSelector.jsx";
 import { generatedTemplate } from "../data/phoneTemplate.js";
 import { CoverPhoto, useOutlineMask } from "../components/CoverArt.jsx";
 import WishlistButton from "../components/WishlistButton.jsx";
-import useRequireLogin from "../hooks/useRequireLogin.js";
-import { useProductPopup } from "../context/ProductPopupContext.jsx";
+import useOpenProduct from "../hooks/useOpenProduct.js";
 import { ErrorState } from "../components/SectionState.jsx";
 import { findBrand, findModel, loadSelectedDevice, modelLabel, saveSelectedDevice } from "../data/devices.js";
 import { calcDiscount, toCard } from "../data/productCards.js";
@@ -54,18 +53,16 @@ function Cover({ cover, template, mask }) {
 }
 
 // A product added for this model: its artwork sits inside the model's template, with name, model and prices.
-// Click (or Enter) opens the product popup after the login gate, like every product card.
 function ProductCover({ product, template, mask, modelName }) {
   const { t } = useLanguage();
-  const openProduct = useProductPopup();
-  const requireLogin = useRequireLogin();
-  const open = () => requireLogin({ type: "open-product", productId: product.id }) && openProduct({ ...product, template: template || null });
+  const openProduct = useOpenProduct();
+  const open = () => openProduct({ ...product, template: template || null });
   return (
     <div
       role="button"
       tabIndex={0}
       onClick={open}
-      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open())}
+      onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open())}
       className="cursor-pointer select-none overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-100 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl"
     >
       <div className="relative">
@@ -170,7 +167,7 @@ export default function DeviceCover() {
 
   const showing = searched && searched === modelId;
   const covers = data?.covers || [];
-  const products = (data?.products || []).map(toCard); // products added for this model: clickable, open the popup
+  const products = (data?.products || []).map(toCard);
 
   return (
     <>

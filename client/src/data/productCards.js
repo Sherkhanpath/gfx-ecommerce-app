@@ -1,6 +1,7 @@
 // Pure helpers for products (no storage and no network here)
 import { API_URL } from "../config/api.js";
 import { BRANDS } from "./phones.js";
+import { TSHIRT_CATEGORY } from "./productCategories.js";
 
 // Sections: key = what the API uses (?section=...), title = what people see
 export const SECTION_LIST = [
@@ -22,12 +23,15 @@ export const sectionKey = (s) => SECTION_LIST.find((x) => x.key === s || x.title
 // All code reads the id like this
 export const pid = (p) => p._id || p.id;
 
-// Picture address from the server: image.url (relative paths get the API's origin)
+// Picture addresses from the server (relative paths get the API's origin)
 const absolute = (url) => {
   if (!url || /^(https?:|data:|blob:)/.test(url)) return url || "";
   return new URL(url, new URL(API_URL).origin).href;
 };
-export const imageUrl = (p) => absolute(p?.image?.url ?? (typeof p?.image === "string" ? p.image : ""));
+export const imageUrl = (p) => {
+  if (p?.category === TSHIRT_CATEGORY && p.mockup?.url) return absolute(p.mockup.url);
+  return absolute(p?.image?.url ?? (typeof p?.image === "string" ? p.image : ""));
+};
 
 // Hidden by the admin (public API normally leaves these out; this is a second check)
 export const isHidden = (p) => p.hidden === true || p.isVisible === false || p.visible === false;
@@ -59,6 +63,17 @@ export const toCard = (p, i = 0) => ({
   // Extra views for the popup gallery (the Back view is the main picture); only the ones that exist
   views: [["side", p.images?.side?.url]].filter(([, u]) => u).map(([key, u]) => ({ key, url: absolute(u) })),
   stock: p.stock ?? p.countInStock, // undefined = not tracked (always available)
+  ...(p.category === TSHIRT_CATEGORY && {
+    category: p.category,
+    title: p.name,
+    description: p.description,
+    features: [p.material, p.fit, p.gender].filter(Boolean),
+    modelIds: [],
+    deviceLabel: "",
+    views: [],
+    variants: p.variants ?? [],
+    keywords: `${p.category} ${p.name} ${p.description} ${p.material} ${p.fit} ${p.gender}`.toLowerCase().split(/\s+/),
+  }),
 });
 
 // Cart limits: at most 10 of one product, or the stock if that is lower

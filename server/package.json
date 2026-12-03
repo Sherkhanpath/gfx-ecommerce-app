@@ -8,6 +8,8 @@
     "dev": "nodemon server.js",
     "seed": "node seed.js",
     "verify:smtp": "node scripts/verifySmtp.js",
+    "migrate-tshirts": "node scripts/migrateTShirts.js",
+    "prepare-cover-pilot": "node scripts/prepareCoverPilot.js",
     "migrate-flat-designs": "node scripts/migrateFlatDesigns.js"
   },
   "dependencies": {

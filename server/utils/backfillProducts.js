@@ -1,9 +1,17 @@
 import Product from "../models/Product.js";
 import { nextSku } from "./sku.js";
+import { TSHIRT_CATEGORY, TSHIRT_CATEGORY_PATTERN } from "./tshirt.js";
 
-// Runs at startup: old products get a SKU, status Active, stock 0 and a description (copied from the old name).
-// Safe to run every time; it only touches products that are missing a value.
+export function normalizeTShirtCategories() {
+  return Product.collection.updateMany(
+    { category: { $regex: TSHIRT_CATEGORY_PATTERN, $ne: TSHIRT_CATEGORY } },
+    { $set: { category: TSHIRT_CATEGORY } }
+  );
+}
+
+// Runs at startup: normalize T-Shirt aliases and fill missing fields on older products.
 export default async function backfillProducts() {
+  await normalizeTShirtCategories();
   await Product.collection.updateMany({ status: { $exists: false } }, { $set: { status: "active" } });
   await Product.collection.updateMany({ countInStock: { $exists: false } }, { $set: { countInStock: 0 } });
   await Product.collection.updateMany(

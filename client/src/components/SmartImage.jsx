@@ -80,7 +80,9 @@ export default function SmartImage({ src, fallbacks = [], alt = "", variant = "c
   const zoom = "transition-transform duration-300 group-hover:scale-105";
   // Product pictures are always shown whole (never cropped at the top or bottom); PNG cut-outs get a little padding.
   // Other variants (banners, bundles) still fill their box.
-  const fit = variant === "case" ? (sources[idx]?.endsWith(".png") ? "object-contain p-3" : "object-contain") : "object-cover";
+  const fit = variant === "product" ? "object-contain"
+    : variant === "case" ? (sources[idx]?.endsWith(".png") ? "object-contain p-3" : "object-contain")
+    : "object-cover";
 
   const onError = () => {
     if (idx + 1 < sources.length) {
@@ -94,7 +96,8 @@ export default function SmartImage({ src, fallbacks = [], alt = "", variant = "c
       {status === "loading" && <div className="absolute inset-0 animate-pulse bg-gray-200" />}
       {status === "error" ? (
         <div className={`h-full w-full ${zoom}`}>
-          <Placeholder variant={variant} design={design} hue={hue} name={name} device={device} designs={designs} color={color} />
+          {variant === "product" ? <div role="img" aria-label={alt || undefined} className="h-full w-full bg-gray-100" />
+            : <Placeholder variant={variant} design={design} hue={hue} name={name} device={device} designs={designs} color={color} />}
         </div>
       ) : (
         <img

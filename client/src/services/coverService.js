@@ -24,6 +24,7 @@ export function saveTemplate(modelId, file) {
   return apiRequest(`/device/template/${enc(modelId)}`, { method: "PUT", body: fd });
 }
 export const removeTemplate = (modelId) => apiRequest(`/device/template/${enc(modelId)}`, { method: "DELETE" });
+export const approveCoverTemplate = (modelId) => apiRequest(`/device/template/${enc(modelId)}/approve`, { method: "POST", localErrors: true });
 
 // Real side-view pictures per brand kind: "apple" | "samsung" | "generic" (PNG, max 3 MB)
 export function saveSideTemplate(kind, file) {

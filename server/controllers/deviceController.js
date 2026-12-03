@@ -5,6 +5,7 @@ import ModelTemplate from "../models/ModelTemplate.js";
 import SideTemplate from "../models/SideTemplate.js";
 import { deleteImage, uploadImage } from "../config/cloudinary.js";
 import { DEVICES, isModelId } from "../utils/devices.js";
+import { approveCoverTemplate } from "../utils/coverVariants.js";
 
 const FOLDER = "ecommerce/templates";
 const DEFAULT_LIMIT = 10;
@@ -88,10 +89,14 @@ export const getPublic = async (req, res) => {
 
 // GET /api/device/admin  (admin) -> { templates: { modelId: url }, sideTemplates: { apple, samsung, generic: url }, counts: { modelId: cover count } }
 export const getAdmin = async (req, res) => {
-  const [templates, sides, counts] = await Promise.all([ModelTemplate.find({}, "modelId template"), SideTemplate.find({}, "kind template"), coverCounts(false)]);
+  const [templates, sides, counts, approved] = await Promise.all([
+    ModelTemplate.find({}, "modelId template"), SideTemplate.find({}, "kind template"), coverCounts(false),
+    ModelTemplate.collection.find({ "coverApproval.version": { $exists: true } }, { projection: { modelId: 1, "coverApproval.version": 1 } }).toArray(),
+  ]);
   res.json({
     templates: Object.fromEntries(templates.map((t) => [t.modelId, t.template?.url || ""])),
     sideTemplates: Object.fromEntries(sides.map((t) => [t.kind, t.template?.url || ""])),
+    approvedTemplates: Object.fromEntries(approved.map((t) => [t.modelId, t.coverApproval.version])),
     counts,
   });
 };
@@ -154,9 +159,17 @@ export const setTemplate = async (req, res) => {
   } catch {
     throw fail(502, "Could not save the template image, please try again");
   }
-  const old = await ModelTemplate.findOneAndUpdate({ modelId }, { template }, { upsert: true, new: false });
+  const old = await ModelTemplate.findOneAndUpdate(
+    { modelId }, { $set: { template }, $unset: { coverApproval: "" } }, { upsert: true, new: false }
+  );
   await deleteImage(old?.template?.publicId);
   res.json({ modelId, template: template.url });
+};
+
+export const approveTemplate = async (req, res) => {
+  const { modelId } = req.params;
+  checkModel(modelId);
+  res.json(await approveCoverTemplate(modelId));
 };
 
 // DELETE /api/device/template/:modelId  (admin)

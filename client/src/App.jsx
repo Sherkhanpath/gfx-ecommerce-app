@@ -13,6 +13,7 @@ const Cart = lazy(() => import("./pages/Cart.jsx"));
 const Profile = lazy(() => import("./pages/Profile.jsx"));
 const ViewAll = lazy(() => import("./pages/ViewAll.jsx"));
 const CategoryPage = lazy(() => import("./pages/CategoryPage.jsx"));
+const ProductDetailPage = lazy(() => import("./pages/ProductDetailPage.jsx"));
 const NotFound = lazy(() => import("./pages/NotFound.jsx"));
 const Wishlist = lazy(() => import("./pages/Wishlist.jsx"));
 import ProtectedRoute, { RequireUser } from "./components/ProtectedRoute.jsx";
@@ -43,6 +44,7 @@ export default function App() {
         <Route path="/profile" element={<RequireUser><Profile /></RequireUser>} />
         <Route path="/section/:name" element={<ViewAll />} />
         <Route path="/category/:key" element={<CategoryPage />} />
+        <Route path="/product/:id" element={<ProductDetailPage />} />
         <Route path="/couple-case" element={<ViewAll module="coupleCase" />} />
         <Route path="/name-case" element={<ViewAll module="nameCase" />} />
         <Route path="/cart" element={<RequireUser><Cart /></RequireUser>} />

@@ -10,6 +10,8 @@ import { useCart } from "../context/CartContext.jsx";
 import { formatPrice } from "../data/products.js";
 import useDialog from "../hooks/useDialog.js";
 import { useLanguage } from "../context/LanguageContext.jsx";
+import { TSHIRT_CATEGORY } from "../data/productCategories.js";
+import ProductSizeStock from "./ProductSizeStock.jsx";
 
 function Stars({ rating }) {
   return (
@@ -31,6 +33,7 @@ export default function ProductModal({ product, onClose }) {
   const [view, setView] = useState(0); // gallery slide: 0 = Back, then Side
   const touchX = useRef(null);
   const outOfStock = product.stock === 0;
+  const isTShirt = product.category === TSHIRT_CATEGORY;
   const isBundle = !!product.designs;
   // Bundles list each case on its own; any other product shows only its own picture
   const slides = [{ key: "back", label: "Back view" }, ...(product.views || []).map((v) => ({ ...v, label: "Side" }))];
@@ -44,7 +47,7 @@ export default function ProductModal({ product, onClose }) {
   const gallery = isBundle ? product.designs.map((d) => ({ design: d.design, hue: d.hue })) : [];
 
   // The phone template (camera cutout) of the product's model: given by the page, or fetched for the first model
-  const template = useModelTemplate(product, isBundle);
+  const template = useModelTemplate(product, isBundle || isTShirt);
   const mask = useOutlineMask(template);
 
   const soon = () => showToast(t("Coming soon"));
@@ -89,7 +92,7 @@ export default function ProductModal({ product, onClose }) {
               ) : template ? (
                 <CoverPhoto image={product.image} template={template} mask={mask} frame={3 / 4} width={800} />
               ) : (
-                <SmartImage src={product.image} fallbacks={product.fallbacks} alt={product.title} width={800} className="aspect-[3/4]" />
+                <SmartImage src={product.image} fallbacks={product.fallbacks} alt={product.title} variant={isTShirt ? "product" : "case"} width={800} className="aspect-[3/4]" />
               )}
             </div>
             {hasViews && (
@@ -142,7 +145,9 @@ export default function ProductModal({ product, onClose }) {
               <span className="text-gray-400 line-through">{formatPrice(product.oldPrice)}</span>
               <span className="rounded bg-badge px-2 py-1 text-xs font-bold text-white">{product.discount}% {t("OFF")}</span>
             </div>
-            {outOfStock ? (
+            {isTShirt ? (
+              <ProductSizeStock variants={product.variants} className="mt-3 text-sm" />
+            ) : outOfStock ? (
               <p className="mt-2 text-sm font-semibold text-red-600">{t("Out of stock")}</p>
             ) : (
               product.stock > 0 && <p className="mt-2 text-sm font-semibold text-green-700">{t("Stock")}: {product.stock}</p>
@@ -154,7 +159,7 @@ export default function ProductModal({ product, onClose }) {
               ))}
             </ul>
 
-            <div className="mt-5 grid grid-cols-2 gap-3">
+            {!isTShirt && <div className="mt-5 grid grid-cols-2 gap-3">
               <button
                 onClick={addToCart}
                 disabled={outOfStock || adding}
@@ -165,7 +170,7 @@ export default function ProductModal({ product, onClose }) {
               <button onClick={soon} disabled={outOfStock} className="rounded-lg bg-[#E8731A] py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
                 {t("Buy Now")}
               </button>
-            </div>
+            </div>}
           </div>
         </div>
       </div>

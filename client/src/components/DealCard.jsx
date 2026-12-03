@@ -1,24 +1,27 @@
 import SmartImage from "./SmartImage.jsx";
 import WishlistButton from "./WishlistButton.jsx";
-import useRequireLogin from "../hooks/useRequireLogin.js";
-import { useProductPopup } from "../context/ProductPopupContext.jsx";
+import useOpenProduct from "../hooks/useOpenProduct.js";
 import { formatPrice } from "../data/products.js";
 import { useLanguage } from "../context/LanguageContext.jsx";
+import { TSHIRT_CATEGORY } from "../data/productCategories.js";
+import ProductCard from "./ProductCard.jsx";
 
-// Bundle card (3 cases side by side). Click opens the product popup.
 export default function DealCard({ product }) {
-  const openProduct = useProductPopup();
+  return product.category === TSHIRT_CATEGORY ? <ProductCard product={product} /> : <CoverDealCard product={product} />;
+}
+
+// Bundle card (3 cases side by side).
+function CoverDealCard({ product }) {
+  const openProduct = useOpenProduct();
   const { t } = useLanguage();
-  const requireLogin = useRequireLogin();
-  // Guests are sent to login first; the popup opens after they log in
-  const open = () => requireLogin({ type: "open-product", productId: product.id }) && openProduct(product);
+  const open = () => openProduct(product);
   return (
     <>
     <div
       role="button"
       tabIndex={0}
       onClick={open}
-      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open())}
+      onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open())}
       className="flex h-full cursor-pointer flex-col group overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-100 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl">
       <div className="relative">
         {product.discount > 0 && (
