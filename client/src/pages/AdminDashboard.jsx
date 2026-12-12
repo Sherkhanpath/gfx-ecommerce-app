@@ -16,7 +16,7 @@ import { BRAND_MODELS, brandOfModel, findBrand, modelLabel } from "../data/devic
 import { SECTION_LIST, imageUrl, isHidden, sectionKey, sectionTitle } from "../data/productCards.js";
 import { TSHIRT_CATEGORY } from "../data/productCategories.js";
 import { formatPrice } from "../data/products.js";
-import { addProduct, deleteProduct, toggleVisibility, updateProduct } from "../services/productService.js";
+import { deleteProduct, deleteProducts, toggleVisibility, updateProduct } from "../services/productService.js";
 import useProducts from "../hooks/useProducts.js";
 import useModules from "../hooks/useModules.js";
 import { useToast } from "../components/Toast.jsx";
@@ -31,6 +31,7 @@ import ImageZoom from "../admin/ImageZoom.jsx";
 import { CoverProductFields, Field, useProductModule } from "../admin/ProductFormFields.jsx";
 import TShirtForm from "../admin/TShirtForm.jsx";
 import PilotCoverForm from "../admin/PilotCoverForm.jsx";
+import PhoneCoverForm from "../admin/PhoneCoverForm.jsx";
 import { productDetailPath } from "../config.js";
 
 // Product sections plus the Banners and Instagram Reels tabs
@@ -193,7 +194,7 @@ function BackCard({ image, template, model, busy, onGenerate, onReplace }) {
 }
 
 // Add / edit form. `product` is set when editing. `onDone` closes the form and reloads the list.
-function PhoneCoverForm({ onClose, onDone, product, modules }) {
+function LegacyPhoneCoverForm({ onClose, onDone, product, modules }) {
   const showToast = useToast();
   const { t } = useLanguage();
   const module = useProductModule(product?.section, modules);
@@ -213,7 +214,7 @@ function PhoneCoverForm({ onClose, onDone, product, modules }) {
   const startModels = product?.modelIds?.length ? product.modelIds : product?.modelId ? [product.modelId] : [];
   const [modelIds, setModelIds] = useState(startModels);
   const [brandId, setBrandId] = useState(product?.brand || brandOfModel(startModels[0])?.id || "");
-  const coverInput = useRef(null); // the "Cover design image" file field
+  const coverInput = useRef(null);
   const coverPick = useRef(0);
   const [coverBusy, setCoverBusy] = useState(false);
   const [file, setFile] = useState(null); // the fitted cover artwork
@@ -373,6 +374,11 @@ function PhoneCoverForm({ onClose, onDone, product, modules }) {
     note: `(${b.models.filter((m) => templates[m.id]).length}/${b.models.length} templates)`,
   }));
   const brand = findBrand(brandId);
+  const modelOptions = brand?.models.map((m) => ({ value: m.id, label: m.name, note: templates[m.id] ? "(Template added)" : "(No template)" })) ?? [];
+  const changeDevice = (value) => {
+    setErrors((er) => ({ ...er, device: undefined }));
+    setBrandId(value);
+  };
   const addModel = (id) => {
     if (!id) return;
     setErrors((er) => ({ ...er, device: undefined }));
@@ -423,7 +429,7 @@ function PhoneCoverForm({ onClose, onDone, product, modules }) {
     setFile(artwork.file);
     setWarnings(artwork.warnings);
     setErrors((er) => ({ ...er, file: undefined }));
-    // Replace on the Back card: keep the "Cover design image" field showing the same file
+    // Replace on the Back card: keep the print design field showing the same file
     if (coverInput.current && input !== coverInput.current) {
       try {
         const dt = new DataTransfer();
@@ -469,8 +475,7 @@ function PhoneCoverForm({ onClose, onDone, product, modules }) {
 
     setSaving(true);
     try {
-      if (product) await updateProduct(product._id, fd);
-      else await addProduct(fd);
+      await updateProduct(product._id, fd);
       showToast(product ? "Product updated" : "Product added");
       onDone(module.createsModule);
     } catch (ex) {
@@ -478,6 +483,25 @@ function PhoneCoverForm({ onClose, onDone, product, modules }) {
       setSaving(false);
     }
   };
+
+  const sideTemplateControls = (
+    <div className="rounded-lg border border-gray-200 p-3">
+      <p className="text-sm font-medium text-gray-700">Side templates (real side-view PNG, up to 3 MB)</p>
+      <div className="mt-2 flex flex-wrap gap-4 text-xs">
+        {[["apple", "iPhone"], ["samsung", "Samsung"], ["generic", "Generic (other brands)"]].map(([kind, name]) => (
+          <div key={kind} className="flex items-center gap-2">
+            <span className="font-medium">{name}:</span>
+            {sideTemplates[kind] ? <span className="text-green-700">uploaded</span> : <span className="text-gray-500">none</span>}
+            <label className={`cursor-pointer rounded border border-gray-300 px-2 py-0.5 font-medium hover:bg-gray-100 ${tplBusy ? "pointer-events-none opacity-50" : ""}`}>
+              {sideTemplates[kind] ? "Replace" : "Upload"}
+              <input type="file" accept=".png,image/png" className="hidden" onChange={uploadSideTemplate(kind)} />
+            </label>
+            {sideTemplates[kind] && <button type="button" onClick={() => deleteSideTemplate(kind)} className="text-red-600 hover:underline">Remove</button>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 
   return (
     <form onSubmit={submit} noValidate className="space-y-4 rounded-lg bg-white p-5 shadow-sm">
@@ -496,7 +520,7 @@ function PhoneCoverForm({ onClose, onDone, product, modules }) {
           <SearchSelect
             ariaLabel="Device"
             value={brandId}
-            onChange={(b) => (setErrors((er) => ({ ...er, device: undefined })), setBrandId(b))}
+            onChange={changeDevice}
             options={brandOptions}
             placeholder="Select a device"
           />
@@ -509,7 +533,7 @@ function PhoneCoverForm({ onClose, onDone, product, modules }) {
               ariaLabel="Model"
               value=""
               onChange={addModel}
-              options={brand.models.map((m) => ({ value: m.id, label: m.name, note: templates[m.id] ? "(Template added)" : "(No template)" }))}
+              options={modelOptions}
               placeholder="Search and add a model"
             />
             <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
@@ -605,24 +629,7 @@ function PhoneCoverForm({ onClose, onDone, product, modules }) {
             )}
 
             {/* Real side-view pictures per brand (the drawn Side is only used when none is uploaded) */}
-            {pending.length === 0 && (
-              <div className="rounded-lg border border-gray-200 p-3">
-                <p className="text-sm font-medium text-gray-700">Side templates (real side-view PNG, up to 3 MB)</p>
-                <div className="mt-2 flex flex-wrap gap-4 text-xs">
-                  {[["apple", "iPhone"], ["samsung", "Samsung"], ["generic", "Generic (other brands)"]].map(([kind, name]) => (
-                    <div key={kind} className="flex items-center gap-2">
-                      <span className="font-medium">{name}:</span>
-                      {sideTemplates[kind] ? <span className="text-green-700">uploaded</span> : <span className="text-gray-500">none</span>}
-                      <label className={`cursor-pointer rounded border border-gray-300 px-2 py-0.5 font-medium hover:bg-gray-100 ${tplBusy ? "pointer-events-none opacity-50" : ""}`}>
-                        {sideTemplates[kind] ? "Replace" : "Upload"}
-                        <input type="file" accept=".png,image/png" className="hidden" onChange={uploadSideTemplate(kind)} />
-                      </label>
-                      {sideTemplates[kind] && <button type="button" onClick={() => deleteSideTemplate(kind)} className="text-red-600 hover:underline">Remove</button>}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+            {pending.length === 0 && sideTemplateControls}
           </div>
         )}
       </div>
@@ -639,7 +646,8 @@ function PhoneCoverForm({ onClose, onDone, product, modules }) {
 }
 
 // One tab's list: skeleton while loading, error + Retry, empty message, or the products
-function ProductList({ titleOf = sectionTitle, items, loading, error, onRetry, onEdit, onDelete, onToggle, busyId, showSection = false, toggleOnly = false }) {
+function ProductList({ titleOf = sectionTitle, items, loading, error, onRetry, onEdit, onDelete, onToggle, busyId, showSection = false, toggleOnly = false,
+  selectedIds, onSelect, bulkDeleting }) {
   if (error) return <ErrorState onRetry={onRetry} />;
   if (loading)
     return (
@@ -661,6 +669,16 @@ function ProductList({ titleOf = sectionTitle, items, loading, error, onRetry, o
     <ul className="space-y-3">
       {items.map((p) => (
         <li key={p._id} className={`flex flex-wrap items-center gap-4 rounded-lg bg-white p-3 shadow-sm ${isHidden(p) ? "opacity-70" : ""}`}>
+          {selectedIds && (
+            <input
+              type="checkbox"
+              aria-label={`Select ${p.name || "product"}${p.sku ? ` (${p.sku})` : ""}`}
+              checked={selectedIds.has(p._id)}
+              disabled={bulkDeleting}
+              onChange={(e) => onSelect(p._id, e.target.checked)}
+              className="h-4 w-4 shrink-0 accent-[#4A0E1E]"
+            />
+          )}
           <img src={cloudinaryUrl(imageUrl(p), 400)} alt={p.name} width={80} height={80} loading="lazy" decoding="async" className="h-20 w-20 shrink-0 rounded-lg object-cover" />
           <div className="min-w-0 flex-1 text-sm">
             <p className="truncate font-semibold text-gray-900">
@@ -692,15 +710,15 @@ function ProductList({ titleOf = sectionTitle, items, loading, error, onRetry, o
               <>
                 <button
                   onClick={() => onToggle(p)}
-                  disabled={busyId === p._id}
+                  disabled={busyId === p._id || bulkDeleting}
                   className="rounded-md border border-gray-400 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
                 >
                   {isHidden(p) ? "Show" : "Hide"}
                 </button>
-                <button onClick={() => onEdit(p)} className="rounded-md border border-[#4A0E1E] px-3 py-1.5 text-sm font-medium text-[#4A0E1E] hover:bg-[#4A0E1E] hover:text-white">
+                <button onClick={() => onEdit(p)} disabled={bulkDeleting} className="rounded-md border border-[#4A0E1E] px-3 py-1.5 text-sm font-medium text-[#4A0E1E] hover:bg-[#4A0E1E] hover:text-white disabled:opacity-50">
                   Edit
                 </button>
-                <button onClick={() => onDelete(p)} className="rounded-md border border-red-600 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-600 hover:text-white">
+                <button onClick={() => onDelete(p)} disabled={bulkDeleting} className="rounded-md border border-red-600 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-600 hover:text-white disabled:opacity-50">
                   Delete
                 </button>
               </>
@@ -725,6 +743,10 @@ export default function AdminDashboard() {
   const [sidebar, setSidebar] = useState(false);
   const [toDelete, setToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [bulkDeleteIds, setBulkDeleteIds] = useState(null);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [bulkResult, setBulkResult] = useState(null);
   const [busyId, setBusyId] = useState(null);
   // Fixed tabs, with each admin-created module added after the built-in sections (before Banners)
   const baseTabs = [...TABS.slice(0, 2 + SECTION_LIST.length), ...modules.map((m) => ({ key: m.key, title: m.title })), ...TABS.slice(2 + SECTION_LIST.length)];
@@ -740,6 +762,15 @@ export default function AdminDashboard() {
   const isDevice = tab === DEVICE_KEY;
   const isSections = tab === SECTIONS_KEY;
   const CategoryForm = form?.category.Form;
+  const isAddingPhoneCover = isAdd && CategoryForm === PhoneCoverForm && !form.product;
+  const allSelected = products.length > 0 && products.every((p) => selectedIds.has(p._id));
+
+  const selectProduct = (id, checked) => setSelectedIds((previous) => {
+    const next = new Set(previous);
+    if (checked) next.add(id);
+    else next.delete(id);
+    return next;
+  });
 
   // 401 / 403 are already handled globally (redirect); other errors become a toast
   const fail = (ex) => !ex.handled && showToast(ex.message || "Something went wrong", "error");
@@ -748,6 +779,7 @@ export default function AdminDashboard() {
     setDeleting(true);
     try {
       await deleteProduct(toDelete._id);
+      selectProduct(toDelete._id, false);
       showToast("Product deleted");
       reload(true);
     } catch (ex) {
@@ -755,6 +787,26 @@ export default function AdminDashboard() {
     }
     setDeleting(false);
     setToDelete(null);
+  };
+
+  const confirmBulkDelete = async () => {
+    if (!bulkDeleteIds?.length || bulkDeleting) return;
+    setBulkDeleting(true);
+    const names = new Map(bulkResult?.failed?.map(({ id, name }) => [id, name]));
+    for (const product of products) names.set(product._id, product.name);
+    try {
+      const result = await deleteProducts(bulkDeleteIds);
+      await reload(true);
+      const deleted = new Set(result.deletedIds);
+      setSelectedIds((previous) => new Set([...previous].filter((id) => !deleted.has(id))));
+      setBulkResult({ ...result, failed: result.failed.map((item) => ({ ...item, name: names.get(item.id) || item.id })) });
+    } catch (error) {
+      await reload(true);
+      if (!error.handled) setBulkResult({ error: error.message || "Could not delete the selected products" });
+    } finally {
+      setBulkDeleting(false);
+      setBulkDeleteIds(null);
+    }
   };
 
   const toggle = async (p) => {
@@ -788,7 +840,10 @@ export default function AdminDashboard() {
   const startEdit = (product) => {
     setTab(ADD_KEY);
     const category = PRODUCT_CATEGORIES.find(({ name }) => name === product.category) || PRODUCT_CATEGORIES[0];
-    setForm({ category: productDetailPath(product._id) ? { ...category, Form: PilotCoverForm } : category, product });
+    let Form = category.Form;
+    if (productDetailPath(product._id)) Form = PilotCoverForm;
+    else if (Form === PhoneCoverForm && !Array.isArray(product.coverVariantSet?.previewModelIds)) Form = LegacyPhoneCoverForm;
+    setForm({ category: { ...category, Form }, product });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -865,14 +920,16 @@ export default function AdminDashboard() {
           ))}
         </div>
 
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-[#4A0E1E]">
-            {isAdd ? "Add Product" : tabTitle}
-            {isProductTab && !isAdd && !loading && !error && (isAll
-              ? <span className="ml-1">({products.length})</span>
-              : <span className="ml-2 text-sm font-medium text-gray-500">({tabItems.length} {tabItems.length === 1 ? "product" : "products"})</span>)}
-          </h2>
-        </div>
+        {!isAddingPhoneCover && (
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-lg font-semibold text-[#4A0E1E]">
+              {isAdd ? "Add Product" : tabTitle}
+              {isProductTab && !isAdd && !loading && !error && (isAll
+                ? <span className="ml-1">({products.length})</span>
+                : <span className="ml-2 text-sm font-medium text-gray-500">({tabItems.length} {tabItems.length === 1 ? "product" : "products"})</span>)}
+            </h2>
+          </div>
+        )}
 
         {isBanners ? (
           <BannersTab />
@@ -893,7 +950,8 @@ export default function AdminDashboard() {
                   modules={modules}
                   onDone={(moduleAdded) => {
                     if (moduleAdded) reloadModules(); // new module -> dropdown + tab
-                    setForm(CategoryForm === PilotCoverForm ? null : { category: form.category });
+                    const category = CategoryForm === LegacyPhoneCoverForm ? PRODUCT_CATEGORIES[0] : form.category;
+                    setForm(CategoryForm === PilotCoverForm ? null : { category });
                     setFormRound((n) => n + 1);
                     reload(true); // the product is already live for users; the list below refreshes
                   }}
@@ -915,13 +973,58 @@ export default function AdminDashboard() {
               </div>
             ))}
             {isAll && (
-              <input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Search all products by name or device"
-                aria-label="Search products"
-                className="mb-4 w-full max-w-sm rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#E8731A]/40"
-              />
+              <div className="mb-4 space-y-3">
+                <input
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="Search all products by name or device"
+                  aria-label="Search products"
+                  className="w-full max-w-sm rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#E8731A]/40"
+                />
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                  <label className="flex items-center gap-2 font-medium text-gray-700">
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      ref={(input) => { if (input) input.indeterminate = selectedIds.size > 0 && !allSelected; }}
+                      disabled={loading || Boolean(error) || !products.length || bulkDeleting}
+                      onChange={(e) => setSelectedIds(new Set(e.target.checked ? products.map((p) => p._id) : []))}
+                      className="h-4 w-4 accent-[#4A0E1E]"
+                    />
+                    Select All Products
+                  </label>
+                  <span aria-live="polite" className="text-gray-600">{selectedIds.size} selected</span>
+                  <button
+                    type="button"
+                    disabled={!selectedIds.size || bulkDeleting}
+                    onClick={() => setBulkDeleteIds([...selectedIds])}
+                    className="rounded-md bg-red-600 px-3 py-1.5 font-semibold text-white enabled:hover:bg-red-700 disabled:opacity-50"
+                  >
+                    {bulkDeleting ? "Deleting…" : "Delete Selected"}
+                  </button>
+                </div>
+                {needle && <p className="text-xs text-gray-600">Select All Products includes products outside this search.</p>}
+                {bulkResult?.error && <p role="alert" className="text-sm text-red-700">{bulkResult.error}</p>}
+                {bulkResult && !bulkResult.error && (
+                  <div role="status" className="space-y-1 rounded-lg border border-gray-200 bg-white p-3 text-sm">
+                    <p>{bulkResult.deletedCount} {bulkResult.deletedCount === 1 ? "product" : "products"} deleted.</p>
+                    {bulkResult.assetCleanupIncomplete && <p className="text-amber-800">Some deleted product images could not be cleaned up.</p>}
+                    {bulkResult.failed.length > 0 && (
+                      <ul className="space-y-1 text-red-700">
+                        {bulkResult.failed.map(({ id, name, reason }) => (
+                          <li key={id} className="flex flex-wrap items-center gap-x-2">
+                            <span>{name} <span aria-hidden="true">·</span> {reason}</span>
+                            {selectedIds.has(id) && (
+                              <button type="button" aria-label={`Deselect ${name}`} disabled={bulkDeleting}
+                                onClick={() => selectProduct(id, false)} className="font-medium underline disabled:opacity-50">Deselect</button>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
             {/* The Add Product tab shows only the form; products are listed on the other tabs */}
             {!isAdd && (() => {
@@ -937,6 +1040,9 @@ export default function AdminDashboard() {
                   onDelete={setToDelete}
                   onToggle={toggle}
                   busyId={busyId}
+                  selectedIds={isAll ? selectedIds : undefined}
+                  onSelect={selectProduct}
+                  bulkDeleting={bulkDeleting}
                 />
               );
               return isAll && !loading && !error
@@ -953,6 +1059,15 @@ export default function AdminDashboard() {
           busy={deleting}
           onConfirm={confirmDelete}
           onCancel={() => !deleting && setToDelete(null)}
+        />
+      )}
+      {bulkDeleteIds && (
+        <ConfirmDialog
+          message={`Permanently delete ${bulkDeleteIds.length} ${bulkDeleteIds.length === 1 ? "product" : "products"}? This cannot be undone.`}
+          confirmText="Delete Selected"
+          busy={bulkDeleting}
+          onConfirm={confirmBulkDelete}
+          onCancel={() => !bulkDeleting && setBulkDeleteIds(null)}
         />
       )}
     </div>

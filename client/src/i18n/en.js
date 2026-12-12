@@ -84,4 +84,9 @@ export const resetMail = {
   ignore: "If you did not request this, ignore this mail.",
 };
 
+export const passwordChangedMail = {
+  subject: "Password changed",
+  body: "The password for your GFX Gallery account has been changed. If you did not make this change, please reset your password or contact support.",
+};
+
 export default EN;

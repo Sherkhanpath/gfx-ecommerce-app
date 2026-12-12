@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 import { deleteImage, uploadImage } from "../config/cloudinary.js";
+import { sendPasswordChangedEmail } from "../config/email.js";
 import { findPendingUser, initialVerification, invalidVerification, issueOtp, readEmail, verificationToken, verifyOtp } from "../utils/emailVerification.js";
 
 // User token: 7 days. Admin token (admin login only): 2 hours, marked with admin: true.
@@ -99,6 +101,78 @@ export const adminLogin = async (req, res) => {
 
 // GET /api/auth/me (protected)
 export const getMe = (req, res) => res.json({ user: publicUser(req.user) });
+
+const PASSWORD_CHANGE_WINDOW = 15 * 60_000;
+const MAX_PASSWORD_CHANGE_FAILURES = 5;
+
+function passwordChangeLocked(res, blockedUntil) {
+  res.set("Retry-After", String(Math.max(1, Math.ceil((blockedUntil - Date.now()) / 1000))));
+  return res.status(429).json({ message: "Too many incorrect current passwords. Try again in 15 minutes." });
+}
+
+// PUT /api/auth/me/password (protected)
+export const changePassword = async (req, res) => {
+  if (req.user.role === "admin" || req.adminToken) return res.status(403).json({ message: "Not allowed" });
+
+  const { currentPassword, newPassword, confirmNewPassword, lang } = req.body ?? {};
+  const version = req.user.sessionVersion ?? 0;
+  const account = {
+    _id: req.user._id,
+    role: { $in: ["user", null] },
+    emailVerified: { $ne: false },
+    sessionVersion: version === 0 ? { $in: [0, null] } : version,
+  };
+
+  while (true) {
+    const user = await User.findOne(account).select("password +passwordChangeAttempts");
+    if (!user) return res.status(401).json({ message: "Not authorized, token invalid" });
+    const attempts = user.passwordChangeAttempts;
+    if (attempts?.blockedUntil > Date.now()) return passwordChangeLocked(res, attempts.blockedUntil);
+    if (typeof currentPassword !== "string" || !currentPassword) {
+      return res.status(400).json({ message: "Current password is required." });
+    }
+
+    // Both writes check the same revision so parallel requests share the account's limit.
+    const unchanged = { ...account, password: user.password, "passwordChangeAttempts.revision": attempts?.revision ?? null };
+    if (!(await bcrypt.compare(currentPassword, user.password))) {
+      const now = Date.now();
+      const failures = (attempts?.failures ?? []).filter((time) => time > now - PASSWORD_CHANGE_WINDOW);
+      failures.push(now);
+      const blockedUntil = failures.length >= MAX_PASSWORD_CHANGE_FAILURES ? now + PASSWORD_CHANGE_WINDOW : 0;
+      const result = await User.updateOne(unchanged, {
+        $set: { passwordChangeAttempts: { failures, blockedUntil, revision: randomUUID() } },
+      });
+      if (!result.modifiedCount) continue;
+      if (blockedUntil) return passwordChangeLocked(res, blockedUntil);
+      return res.status(400).json({ message: "Current password is incorrect." });
+    }
+
+    // Match the signup form's minimum and reject input bcrypt would truncate.
+    if (typeof newPassword !== "string" || newPassword.length < 6) {
+      return res.status(400).json({ message: "Password must be at least 6 characters" });
+    }
+    if (Buffer.byteLength(newPassword) > 72) return res.status(400).json({ message: "New password is too long." });
+    if (newPassword !== confirmNewPassword) return res.status(400).json({ message: "Passwords do not match" });
+    if (await bcrypt.compare(newPassword, user.password)) {
+      return res.status(400).json({ message: "New password must differ from your old password." });
+    }
+
+    const password = await bcrypt.hash(newPassword, 10);
+    const sessionVersion = version + 1;
+    const token = makeToken({ _id: user._id, sessionVersion });
+    const updated = await User.findOneAndUpdate(unchanged, {
+      $set: { password, sessionVersion },
+      $unset: { passwordChangeAttempts: 1, passwordResetGrant: 1 },
+    }, { new: true }).select("email");
+    if (!updated) continue;
+
+    res.set("Cache-Control", "no-store").json({ message: "Password changed successfully", token });
+    void sendPasswordChangedEmail(updated.email, lang).catch(() => {
+      console.error("Password change confirmation email failed");
+    });
+    return;
+  }
+};
 
 // PUT /api/auth/me/photo (protected, multipart: image). Sets or replaces the logged-in user's own photo.
 export const uploadPhoto = async (req, res) => {

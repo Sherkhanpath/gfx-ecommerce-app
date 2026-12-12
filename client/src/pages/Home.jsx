@@ -85,7 +85,7 @@ function AllProducts({ first: FIRST, title }) {
 export default function Home() {
   // One fetch through the service; each section filters its own products
   const { products, loading, error, reload } = useProducts();
-  const forSection = (name) => products.filter((p) => sectionKey(p.section) === name && !isHidden(p)).map(toCard);
+  const forSection = (name) => products.filter((p) => sectionKey(p.section) === name && p.showInModule !== false && !isHidden(p)).map(toCard);
   const state = { loading, error, onRetry: reload };
   const { modules: customModules, loaded: customLoaded } = useModules(); // modules the admin created
   const { lang, t } = useLanguage();

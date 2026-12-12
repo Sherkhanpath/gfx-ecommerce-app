@@ -2,6 +2,7 @@ import Setting from "../models/Setting.js";
 import Product from "../models/Product.js";
 import { BUILTIN_SECTIONS, customModules } from "../utils/modules.js";
 import { isTShirtCategory, TSHIRT_CATEGORY, TSHIRT_CATEGORY_KEY, TSHIRT_CATEGORY_PATTERN } from "../utils/tshirt.js";
+import { MODULE_PRODUCT_FILTER, PUBLIC_PRODUCT_FIELDS, publicProduct } from "../utils/publicProducts.js";
 
 export const KEYS = ["top", "nameVibe", "deal", "all", "reels", "coupleCase", "nameCase"];
 
@@ -101,8 +102,7 @@ export const setSection = async (req, res) => {
 
 // Category menu: every product section (never Cover Device / All Products / Reels) in the stored order.
 // Titles come from the Customize page (English falls back to the module's own title). Customize "Hidden" is ignored here.
-const ACTIVE = { status: { $ne: "inactive" }, hidden: { $ne: true } };
-const PUBLIC_FIELDS = "-sku -createdAt -updatedAt -__v";
+const ACTIVE = { status: { $ne: "inactive" }, hidden: { $ne: true }, ...MODULE_PRODUCT_FILTER };
 const shirtCategory = { key: TSHIRT_CATEGORY_KEY, titleEn: TSHIRT_CATEGORY, titleHi: "" };
 
 async function categoryMenu() {
@@ -149,6 +149,6 @@ export const getCategoryProducts = async (req, res) => {
   const cat = isShirt ? shirtCategory : modules.find((module) => module.key === key);
   if (!cat) return res.status(404).json({ message: "Section not found" });
   const match = isShirt ? shirtMatch : { section: cat.key };
-  const products = await Product.find({ ...ACTIVE, ...match }).select(PUBLIC_FIELDS).sort({ createdAt: -1 });
-  res.json({ ...cat, count: products.length, products });
+  const products = await Product.find({ ...ACTIVE, ...match }).select(`${PUBLIC_PRODUCT_FIELDS} -createdAt`).sort({ createdAt: -1 });
+  res.json({ ...cat, count: products.length, products: products.map((product) => publicProduct(product)) });
 };

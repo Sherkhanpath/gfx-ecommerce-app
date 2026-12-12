@@ -1,6 +1,6 @@
 import nodemailer from "nodemailer";
-import { otpMail as english, resetMail as resetEnglish } from "../../client/src/i18n/en.js";
-import { otpMail as hindi, resetMail as resetHindi } from "../../client/src/i18n/hi.js";
+import { otpMail as english, resetMail as resetEnglish, passwordChangedMail as passwordChangedEnglish } from "../../client/src/i18n/en.js";
+import { otpMail as hindi, resetMail as resetHindi, passwordChangedMail as passwordChangedHindi } from "../../client/src/i18n/hi.js";
 
 const SITE_NAME = "GFX Gallery";
 let transport;
@@ -41,4 +41,14 @@ export async function sendOtp(email, code, lang) {
 
 export async function sendResetOtp(email, code, lang) {
   await sendCode(email, code, lang === "hi" ? resetHindi : resetEnglish);
+}
+
+export async function sendPasswordChangedEmail(email, lang) {
+  const mail = lang === "hi" ? passwordChangedHindi : passwordChangedEnglish;
+  await smtpTransport().sendMail({
+    from: process.env.MAIL_FROM,
+    to: { address: email, name: "" },
+    subject: `${SITE_NAME} | ${mail.subject}`,
+    text: mail.body,
+  });
 }

@@ -1,6 +1,6 @@
 // Auth through the API. The role always comes from the server.
 // Store user: token + user in localStorage. Admin: token only, in sessionStorage (see session.js).
-import { apiRequest } from "./apiClient.js";
+import { apiRequest, requestWithUserTokenRotation } from "./apiClient.js";
 import { clearAdminSession, clearSession, getSavedUser, getToken, saveAdminToken, saveSession, saveUser } from "./session.js";
 
 const VERIFICATION_KEY = "pendingEmailVerification";
@@ -74,6 +74,15 @@ export async function verifyResetCode(email, code) {
 
 export function setNewPassword(email, password, confirmPassword) {
   return passwordResetRequest("password", { email, password, confirmPassword });
+}
+
+export async function changePassword(currentPassword, newPassword, confirmNewPassword, lang) {
+  const data = await requestWithUserTokenRotation("/auth/me/password", {
+    method: "PUT",
+    body: { currentPassword, newPassword, confirmNewPassword, lang },
+    localErrors: true,
+  });
+  return data.message;
 }
 
 // Admin login: only the token is kept (sessionStorage). Returns the admin user from the server.

@@ -12,6 +12,12 @@ const emailVerificationSchema = new mongoose.Schema({
   revision: String,
 }, { _id: false });
 
+const passwordChangeAttemptsSchema = new mongoose.Schema({
+  failures: { type: [Number], default: undefined },
+  blockedUntil: Number,
+  revision: String,
+}, { _id: false });
+
 const userSchema = new mongoose.Schema(
   {
     name: { type: String, required: true },
@@ -20,6 +26,7 @@ const userSchema = new mongoose.Schema(
     emailVerified: Boolean,
     emailVerification: { type: emailVerificationSchema, select: false },
     sessionVersion: Number,
+    passwordChangeAttempts: { type: passwordChangeAttemptsSchema, select: false },
     passwordResetGrant: {
       type: new mongoose.Schema({ hash: String, expiresAt: Number }, { _id: false }),
       select: false,

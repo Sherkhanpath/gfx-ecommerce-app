@@ -29,19 +29,20 @@ const load = (modelId) => {
 // The phone template (frame + camera cutout) of the product's first model.
 // Uses product.template when the page already gives it; returns null while loading or if there is none.
 export default function useModelTemplate(product, skip = false) {
+  const useArtwork = !skip && !product?.primaryMainUrl;
   const modelId = product?.modelIds?.[0];
   const given = product?.template;
   const [fetched, setFetched] = useState(() => (modelId && resolved.has(modelId) ? resolved.get(modelId) : undefined)); // undefined = still loading, null = none uploaded
   useEffect(() => {
-    if (skip || given !== undefined || !modelId) return;
+    if (!useArtwork || given !== undefined || !modelId) return;
     if (resolved.has(modelId)) return setFetched(resolved.get(modelId)); // answer already known: no request
     let live = true;
     load(modelId).then((t) => live && setFetched(t));
     return () => {
       live = false;
     };
-  }, [skip, given, modelId]);
-  if (skip) return null;
+  }, [useArtwork, given, modelId]);
+  if (!useArtwork) return null;
   const known = fetched !== undefined ? fetched : modelId && resolved.has(modelId) ? resolved.get(modelId) : undefined;
   // No uploaded template for this model: its own generated one (never a shared or empty cover)
   return given ?? known ?? (modelId && (given !== undefined || known === null) ? generatedTemplate(modelId) : null);

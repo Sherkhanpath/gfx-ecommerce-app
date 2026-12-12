@@ -6,6 +6,7 @@ import DeviceSelector from "../components/DeviceSelector.jsx";
 import { generatedTemplate } from "../data/phoneTemplate.js";
 import { CoverPhoto, useOutlineMask } from "../components/CoverArt.jsx";
 import WishlistButton from "../components/WishlistButton.jsx";
+import SmartImage from "../components/SmartImage.jsx";
 import useOpenProduct from "../hooks/useOpenProduct.js";
 import { ErrorState } from "../components/SectionState.jsx";
 import { findBrand, findModel, loadSelectedDevice, modelLabel, saveSelectedDevice } from "../data/devices.js";
@@ -52,7 +53,7 @@ function Cover({ cover, template, mask }) {
   );
 }
 
-// A product added for this model: its artwork sits inside the model's template, with name, model and prices.
+// A product added for this model, with its cover image, name, model and prices.
 function ProductCover({ product, template, mask, modelName }) {
   const { t } = useLanguage();
   const openProduct = useOpenProduct();
@@ -70,7 +71,11 @@ function ProductCover({ product, template, mask, modelName }) {
           <span className="absolute right-2 top-2 z-20 rounded bg-badge px-2 py-1 text-xs font-bold text-white">{product.discount}% {t("OFF")}</span>
         ) : null}
         <WishlistButton productId={product.id} className="absolute bottom-2 right-2 z-20" />
-        <CoverPhoto image={product.image} template={template} mask={mask} frame={3 / 4} width={400} />
+        {product.primaryMainUrl ? (
+          <SmartImage src={product.image} alt={product.title} variant="product" className="aspect-[3/4] bg-gray-50" />
+        ) : (
+          <CoverPhoto image={product.image} template={template} mask={mask} frame={3 / 4} width={400} />
+        )}
       </div>
       <div className="p-3">
         <h3 className="line-clamp-2 min-h-[2.5rem] text-sm font-bold leading-5">{product.title}</h3>

@@ -25,6 +25,13 @@ const HI = {
   "Email": "ईमेल",
   "Phone number": "फ़ोन नंबर",
   "Change password": "पासवर्ड बदलें",
+  "Current Password": "मौजूदा पासवर्ड",
+  "New Password": "नया पासवर्ड",
+  "Confirm New Password": "नए पासवर्ड की पुष्टि करें",
+  "Current password is required.": "मौजूदा पासवर्ड दर्ज करें।",
+  "Current password is incorrect.": "मौजूदा पासवर्ड गलत है।",
+  "Too many incorrect current passwords. Try again in 15 minutes.": "कई बार गलत पासवर्ड दर्ज किया गया है। 15 मिनट बाद फिर कोशिश करें।",
+  "Password changed successfully": "पासवर्ड सफलतापूर्वक बदल गया",
   "Order history": "ऑर्डर हिस्ट्री",
   "Order tracking": "ऑर्डर ट्रैकिंग",
   "Help / Support": "सहायता / सपोर्ट",
@@ -54,6 +61,8 @@ const HI = {
   "Main View": "मुख्य दृश्य",
   "Side View": "साइड व्यू",
   "Product views": "उत्पाद के दृश्य",
+  "Preview on Other Models": "दूसरे मॉडल पर देखें",
+  "Back to Original": "मूल मॉडल पर लौटें",
   "Image unavailable": "तस्वीर उपलब्ध नहीं है",
   "Demo rating": "डेमो रेटिंग",
   "Also available for": "इनके लिए भी उपलब्ध",
@@ -326,6 +335,11 @@ export const resetMail = {
   code: "आपका पासवर्ड रीसेट कोड है",
   validity: "यह कोड 10 मिनट तक मान्य है।",
   ignore: "यदि आपने यह कोड नहीं माँगा है, तो इस ईमेल को अनदेखा करें।",
+};
+
+export const passwordChangedMail = {
+  subject: "पासवर्ड बदल गया",
+  body: "आपके GFX Gallery खाते का पासवर्ड बदल गया है। अगर आपने यह बदलाव नहीं किया है, तो अपना पासवर्ड रीसेट करें या सहायता टीम से संपर्क करें।",
 };
 
 export default HI;

@@ -1,6 +1,6 @@
 // The only place that calls fetch. Every service file goes through apiRequest().
 import { API_URL } from "../config/api.js";
-import { clearAdminSession, clearSession, currentScope, getToken } from "./session.js";
+import { clearAdminSession, clearSession, currentScope, getToken, saveUserToken } from "./session.js";
 
 // Error that carries the HTTP status. `handled` = 401 / 403 were already dealt with globally.
 export class HttpError extends Error {
@@ -25,6 +25,23 @@ export const setApiHandlers = (h) => {
   handlers = { ...handlers, ...h };
 };
 
+let userTokenRotation;
+
+export function requestWithUserTokenRotation(path, options) {
+  const token = getToken("user");
+  const result = apiRequest(path, { ...options, scope: "user", rotatesUserToken: true }).then((data) => {
+    if (typeof data?.token !== "string" || !data.token) throw new HttpError("Something went wrong", 0);
+    if (getToken("user") === token) saveUserToken(data.token);
+    return data;
+  });
+  userTokenRotation = { token, result };
+  const finish = () => {
+    if (userTokenRotation?.result === result) userTokenRotation = undefined;
+  };
+  void result.then(finish, finish);
+  return result;
+}
+
 /**
  * apiRequest("/products", { method, body, auth })
  * - body: plain object (sent as JSON) or FormData (Content-Type is set by the browser)
@@ -34,7 +51,9 @@ export const setApiHandlers = (h) => {
  * - 401: clears that saved login and redirects (store: /login, admin: /admin/login). 403: store toast "Not allowed".
  *   Pass { skipAuthHandling: true } to just get the error (login, signup, session check).
  */
-export async function apiRequest(path, { method = "GET", body, skipAuthHandling = false, localErrors = false, credentials = "same-origin", scope = currentScope() } = {}) {
+export async function apiRequest(path, {
+  method = "GET", body, skipAuthHandling = false, localErrors = false, credentials = "same-origin", scope = currentScope(), rotatesUserToken = false,
+} = {}) {
   const token = getToken(scope);
   const isForm = typeof FormData !== "undefined" && body instanceof FormData;
 
@@ -72,8 +91,14 @@ export async function apiRequest(path, { method = "GET", body, skipAuthHandling 
   }
   if (!skipAuthHandling) {
     if (res.status === 401) {
-      scope === "admin" ? clearAdminSession() : clearSession();
-      handlers.onUnauthorized(scope);
+      // This request may have used the old token while the new one was on its way.
+      if (scope === "user" && !rotatesUserToken && userTokenRotation?.token === token) {
+        await userTokenRotation.result.catch(() => {});
+      }
+      if (getToken(scope) === token) {
+        scope === "admin" ? clearAdminSession() : clearSession();
+        handlers.onUnauthorized(scope);
+      }
       err.handled = true;
     } else if (res.status === 403) {
       if (scope === "admin") clearAdminSession();

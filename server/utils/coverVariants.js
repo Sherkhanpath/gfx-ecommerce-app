@@ -10,10 +10,10 @@ import { brandIdOf, DEVICES, isModelId, modelFullName } from "./devices.js";
 import { sniffType } from "./imageCheck.js";
 
 const previewFolder = "products/cover-variants";
-const artworkFolder = "products/cover-variant-artwork";
+export const artworkFolder = "products/cover-variant-artwork";
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const asset = ({ url, publicId } = {}) => ({ url, publicId });
-const sameVersion = (doc) => doc.updatedAt ? { updatedAt: doc.updatedAt } : { updatedAt: { $exists: false } };
+export const sameVersion = (doc) => doc.updatedAt ? { updatedAt: doc.updatedAt } : { updatedAt: { $exists: false } };
 
 export async function approveCoverTemplate(modelId) {
   const current = await ModelTemplate.findOne({ modelId }).select("template updatedAt");
@@ -48,7 +48,7 @@ export function readCoverSelection(body) {
   return { primaryModelId, modelIds: [...new Set([primaryModelId, ...modelIds])] };
 }
 
-const sideKind = (modelId) => {
+export const sideKind = (modelId) => {
   const brand = brandIdOf(modelId);
   return brand === "samsung" || brand === "apple" ? brand : "generic";
 };
@@ -117,18 +117,21 @@ export async function renderCoverSelection(product, selection, file) {
 }
 
 export function previewCoverResponse(result) {
-  const dataUrl = (buffer) => buffer && `data:image/png;base64,${buffer.toString("base64")}`;
   return {
     primaryModelId: result.primaryModelId,
     previewToken: result.previewToken,
-    previews: result.previews.map((p) => p.error ? { modelId: p.modelId, error: p.error } : {
+    previews: result.previews.map((p) => p.error ? { modelId: p.modelId, error: p.error, templateVersion: p.templateVersion, sideTemplateUrl: p.sideTemplateUrl } : {
       modelId: p.modelId,
       templateVersion: p.templateVersion,
-      mainUrl: dataUrl(p.main),
-      sideUrl: dataUrl(p.side) || p.savedSide?.url,
+      mainUrl: coverImageDataUrl(p.main, p.previewFormat),
+      sideUrl: coverImageDataUrl(p.side, p.previewFormat) || p.savedSide?.url,
+      sideTemplateUrl: p.sideTemplateUrl,
+      sideError: p.sideError,
     }),
   };
 }
+
+export const coverImageDataUrl = (buffer, format = "png") => buffer && `data:image/${format};base64,${buffer.toString("base64")}`;
 
 export function checkCoverPreview(result, token) {
   const failed = result.previews.find((p) => p.error);
@@ -138,33 +141,41 @@ export function checkCoverPreview(result, token) {
   }
 }
 
-export async function publishCoverSelection(product, result, file, data = {}) {
+export function stageCoverImages() {
   const staged = [];
   const store = async (buffer, folder) => {
     const saved = await uploadImage(buffer, folder);
     staged.push(saved.publicId);
     return saved;
   };
-  let writing = false;
-  try {
-    let sourceArtwork = result.sourceArtwork;
-    if (file) {
+  return {
+    async storeArtwork(buffer) {
       try {
-        sourceArtwork = await store(file.buffer, artworkFolder);
+        return await store(buffer, artworkFolder);
       } catch {
         throw fail(502, "Could not save the source artwork");
       }
-    }
-    const variants = [];
-    for (const item of result.previews) {
+    },
+    async storePreview(item) {
       try {
         const main = await store(item.main, previewFolder);
         const side = item.side ? await store(item.side, previewFolder) : item.savedSide;
-        variants.push({ modelId: item.modelId, templateVersion: item.templateVersion, main, side, sideVersion: item.sideVersion });
+        return { modelId: item.modelId, templateVersion: item.templateVersion, main, side, sideVersion: item.sideVersion };
       } catch {
         throw fail(502, `${modelFullName(item.modelId)}: Could not save the preview images`);
       }
-    }
+    },
+    cleanup: () => Promise.all(staged.map(deleteImage)),
+  };
+}
+
+export async function publishCoverSelection(product, result, file, data = {}) {
+  const images = stageCoverImages();
+  let writing = false;
+  try {
+    const sourceArtwork = file ? await images.storeArtwork(file.buffer) : result.sourceArtwork;
+    const variants = [];
+    for (const item of result.previews) variants.push(await images.storePreview(item));
     const primary = variants.find((variant) => variant.modelId === result.primaryModelId);
     writing = true;
     const saved = await Product.findOneAndUpdate(
@@ -191,7 +202,7 @@ export async function publishCoverSelection(product, result, file, data = {}) {
     return saved;
   } catch (error) {
     // When the database acknowledgement is uncertain, leave staged URLs available to a committed write.
-    if (!writing) await Promise.all(staged.map(deleteImage));
+    if (!writing) await images.cleanup();
     throw error;
   }
 }
@@ -205,7 +216,10 @@ export function coverPreviewAssetIds(product) {
 export function publicCoverVariants(product) {
   const stored = product.coverVariantSet;
   const primaryModelId = stored?.primaryModelId || product.modelId || product.modelIds?.[0] || COVER_PILOT_PRIMARY;
-  const coverVariants = (stored?.variants || []).filter((v) => v.main?.url).map((variant) => {
+  const publishedModels = Array.isArray(stored?.previewModelIds) ? new Set([primaryModelId, ...stored.previewModelIds]) : null;
+  const coverVariants = (stored?.variants || []).filter((v) =>
+    v.main?.url && (!publishedModels || (publishedModels.has(v.modelId) && isModelId(v.modelId)))
+  ).map((variant) => {
     const brand = DEVICES.brands.find((b) => b.id === brandIdOf(variant.modelId));
     return {
       modelId: variant.modelId, brandId: brand?.id, brandName: brand?.name,

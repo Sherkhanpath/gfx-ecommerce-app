@@ -15,7 +15,7 @@ export const protect = async (req, res, next) => {
     req.user = await User.findById(decoded.id).select("-password");
     if (!req.user) return res.status(401).json({ message: "User not found" });
     if (req.user.emailVerified === false) return res.status(401).json({ message: "Verify your email to continue." });
-    if (req.user.role === "user" && (decoded.sessionVersion ?? 0) !== (req.user.sessionVersion ?? 0)) {
+    if (req.user.role !== "admin" && (decoded.sessionVersion ?? 0) !== (req.user.sessionVersion ?? 0)) {
       return res.status(401).json({ message: "Not authorized, token invalid" });
     }
     req.adminToken = decoded.admin === true; // issued by POST /api/auth/admin-login (2 hours)

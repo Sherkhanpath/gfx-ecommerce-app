@@ -49,8 +49,12 @@ export function getSavedUser() {
 }
 
 export function saveSession(token, user) {
-  localStorage.setItem(TOKEN_KEY, token);
+  saveUserToken(token);
   localStorage.setItem(USER_KEY, JSON.stringify(user));
+}
+
+export function saveUserToken(token) {
+  localStorage.setItem(TOKEN_KEY, token);
 }
 
 export function saveUser(user) {

@@ -6,7 +6,7 @@ const MAX_SHOWN = 80; // rows rendered at once; the rest appear as you type
 
 // Searchable dropdown: type to filter (debounced), arrows + Enter, scrollable list.
 // options: [{ value, label, note? }]  note = small grey text after the label, e.g. "(No covers yet)"
-export default function SearchSelect({ value, onChange, options, placeholder = "Select", disabled = false, ariaLabel }) {
+export default function SearchSelect({ id, value, onChange, options, placeholder = "Select", disabled = false, ariaLabel }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState(""); // what is typed
   const [query, setQuery] = useState(""); // debounced text used for filtering
@@ -45,6 +45,7 @@ export default function SearchSelect({ value, onChange, options, placeholder = "
   return (
     <div className="relative">
       <input
+        id={id}
         role="combobox"
         aria-label={ariaLabel}
         aria-expanded={open}

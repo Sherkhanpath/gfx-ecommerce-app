@@ -45,6 +45,6 @@ export async function ensureModule(rawTitle) {
   let key = `m_${slug(title) || Date.now().toString(36)}`;
   if (list.some((m) => m.key === key)) key += `-${Date.now().toString(36)}`;
   const mod = { key, title };
-  await Setting.findOneAndUpdate({}, { $push: { customModules: mod }, $set: { [`sections.${key}`]: true } }, { upsert: true, new: true });
+  await Setting.findOneAndUpdate({}, { $addToSet: { customModules: mod }, $set: { [`sections.${key}`]: true } }, { upsert: true, new: true });
   return mod;
 }

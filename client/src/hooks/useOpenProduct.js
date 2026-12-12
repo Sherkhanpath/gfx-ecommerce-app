@@ -8,7 +8,7 @@ export default function useOpenProduct(onPopup) {
   const popup = useProductPopup();
   const requireLogin = useRequireLogin();
   return (product) => {
-    const path = productDetailPath(product.id);
+    const path = productDetailPath(product.id, Boolean(product.primaryMainUrl));
     if (path) return navigate(path);
     if (requireLogin({ type: "open-product", productId: product.id })) (onPopup ?? popup)(product);
   };

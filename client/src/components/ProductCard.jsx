@@ -7,7 +7,6 @@ import { formatPrice } from "../data/products.js";
 import { useLanguage } from "../context/LanguageContext.jsx";
 import { TSHIRT_CATEGORY } from "../data/productCategories.js";
 
-// Card activation uses the detail route for the pilot product and the popup for the rest.
 export default function ProductCard({ product }) {
   const openProduct = useOpenProduct();
   const { t } = useLanguage();
@@ -33,9 +32,7 @@ export default function ProductCard({ product }) {
           <span className="absolute bottom-2 left-2 z-10 rounded bg-red-600 px-2 py-1 text-xs font-bold text-white">{t("Out of stock")}</span>
         )}
         <WishlistButton productId={product.id} className="absolute bottom-2 right-2 z-10" />
-        {/* Same picture as the popup: artwork inside the model's phone template.
-            The phone (camera + frame) always stays visible, also on hover. Images ignore the pointer
-            so every click lands on the card and opens the popup. */}
+        {/* Older covers use the model's template to display the uploaded artwork. */}
         {template ? (
           <div className="pointer-events-none absolute inset-0 flex select-none items-center">
             <div className="w-full">
@@ -47,7 +44,7 @@ export default function ProductCard({ product }) {
             src={product.image}
             fallbacks={product.fallbacks}
             alt={product.title}
-            variant={isTShirt ? "product" : "case"}
+            variant={isTShirt || product.primaryMainUrl ? "product" : "case"}
             design={product.design}
             hue={product.hue}
             name={product.printedName}

@@ -29,6 +29,7 @@ const absolute = (url) => {
   return new URL(url, new URL(API_URL).origin).href;
 };
 export const imageUrl = (p) => {
+  if (p?.primaryMainUrl) return absolute(p.primaryMainUrl);
   if (p?.category === TSHIRT_CATEGORY && p.mockup?.url) return absolute(p.mockup.url);
   return absolute(p?.image?.url ?? (typeof p?.image === "string" ? p.image : ""));
 };
@@ -50,6 +51,7 @@ export const toCard = (p, i = 0) => ({
   oldPrice: p.oldRate,
   discount: p.discount ?? calcDiscount(p.oldRate, p.newRate) ?? 0,
   image: imageUrl(p),
+  primaryMainUrl: p.primaryMainUrl,
   brands: BRANDS,
   modelIds: p.modelIds?.length ? p.modelIds : p.modelId ? [p.modelId] : [], // models this product is made for
   deviceLabel: p.device || "", // e.g. "Apple iPhone 11", shown on the card

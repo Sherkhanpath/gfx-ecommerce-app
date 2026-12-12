@@ -35,7 +35,8 @@ export async function previewTShirtImage(file) {
 }
 
 export function previewCoverVariants(id, data) {
-  return apiRequest(`/products/${encodeURIComponent(id)}/cover-variants/preview`, {
+  const product = id ? `/${encodeURIComponent(id)}` : "";
+  return apiRequest(`/products${product}/cover-variants/preview`, {
     method: "POST", body: data, localErrors: true,
   });
 }
@@ -51,7 +52,8 @@ export async function updateProduct(id, formData) {
 }
 
 export async function publishCoverVariants(id, formData) {
-  return one(await apiRequest(`/products/${encodeURIComponent(id)}`, { method: "PUT", body: formData, localErrors: true }));
+  const product = id ? `/${encodeURIComponent(id)}` : "";
+  return one(await apiRequest(`/products${product}`, { method: id ? "PUT" : "POST", body: formData, localErrors: true }));
 }
 
 export async function toggleVisibility(id) {
@@ -60,4 +62,8 @@ export async function toggleVisibility(id) {
 
 export async function deleteProduct(id) {
   return apiRequest(`/products/${id}`, { method: "DELETE" });
+}
+
+export function deleteProducts(ids) {
+  return apiRequest("/products/admin/bulk", { method: "DELETE", body: { ids }, localErrors: true });
 }

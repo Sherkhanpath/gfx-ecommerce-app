@@ -28,6 +28,7 @@ const coverVariantSchema = new mongoose.Schema({
 
 const coverVariantSetSchema = new mongoose.Schema({
   primaryModelId: { type: String, required: true },
+  previewModelIds: { type: [String], default: undefined },
   sourceArtwork: { type: assetSchema, required: true },
   variants: { type: [coverVariantSchema], required: true },
 }, { _id: false });
@@ -41,6 +42,7 @@ const productSchema = new mongoose.Schema(
     modelId: { type: String, default: "" }, // first model id (kept for older products)
     modelIds: { type: [String], default: [] }, // every model this product is a cover for (one product, many models)
     section: { type: String, default: "top" }, // built-in key or a custom module key (checked in the controller)
+    showInModule: Boolean, // covers saved before this flag keep their existing section membership
     oldRate: { type: Number, default: 0 },
     newRate: { type: Number, default: 0 },
     discount: { type: Number, default: 0 }, // whole number %, calculated on the server
@@ -68,6 +70,7 @@ const productSchema = new mongoose.Schema(
     variants: { type: [sizeVariantSchema], default: undefined },
     mockup: mockupSchema, // generated T-Shirt preview; image keeps the uploaded source
     coverVariantSet: { type: coverVariantSetSchema, select: false },
+    coverCreateFingerprint: { type: String, select: false },
     countInStock: { type: Number, default: 0, min: 0 }, // stock shown to users
   },
   { timestamps: true }

@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { register, login, verifyEmail, resendOtp, changeEmail, adminLogin, getMe, uploadPhoto, removePhoto } from "../controllers/authController.js";
+import { register, login, verifyEmail, resendOtp, changeEmail, adminLogin, getMe, changePassword, uploadPhoto, removePhoto } from "../controllers/authController.js";
 import { logResetRequestError, requestResetCode, verifyResetCode, setNewPassword } from "../controllers/passwordResetController.js";
 import { protect } from "../middleware/auth.js";
 import { imageUpload, MB } from "../utils/imageCheck.js";
@@ -32,6 +32,7 @@ router.post("/password-reset/password", rateLimit({ windowMs: 15 * 60 * 1000, ma
 // 10 tries per 15 minutes per IP
 router.post("/admin-login", rateLimit({ windowMs: 15 * 60 * 1000, max: 10, message: "Too many attempts. Try again in a few minutes." }), wrap(adminLogin));
 router.get("/me", protect, getMe);
+router.put("/me/password", protect, storeAuth(changePassword));
 // Profile photo: JPG / PNG / WebP, max 2 MB. Always the logged-in user's own photo (no id in the URL).
 const photoUpload = imageUpload([{ name: "image", maxBytes: 2 * MB }], { single: true });
 router.put("/me/photo", protect, photoUpload, wrap(uploadPhoto));

@@ -40,7 +40,7 @@ function CoverDealCard({ product }) {
           src={product.image}
           fallbacks={product.fallbacks}
           alt={product.title}
-          variant={product.designs ? "bundle" : "case"}
+          variant={product.primaryMainUrl ? "product" : product.designs ? "bundle" : "case"}
           designs={product.designs}
           design={product.design}
           hue={product.hue}

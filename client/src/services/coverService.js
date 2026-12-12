@@ -16,6 +16,7 @@ export const toggleCoverVisibility = (id) => apiRequest(`/covers/${id}/visibilit
 // ---- admin: templates ----
 // { templates: { modelId: url }, sideTemplates: { apple, samsung, generic: url }, counts: { modelId: cover count } }
 export const getAdminDevice = () => apiRequest("/device/admin");
+export const getCoverTemplates = () => apiRequest("/device/admin?templatesOnly=1", { localErrors: true });
 
 // PNG only, max 3 MB (checked again on the server)
 export function saveTemplate(modelId, file) {
@@ -24,7 +25,8 @@ export function saveTemplate(modelId, file) {
   return apiRequest(`/device/template/${enc(modelId)}`, { method: "PUT", body: fd });
 }
 export const removeTemplate = (modelId) => apiRequest(`/device/template/${enc(modelId)}`, { method: "DELETE" });
-export const approveCoverTemplate = (modelId) => apiRequest(`/device/template/${enc(modelId)}/approve`, { method: "POST", localErrors: true });
+export const approveCoverTemplate = (modelId, body) => apiRequest(`/device/template/${enc(modelId)}/approve`, { method: "POST", body, localErrors: true });
+export const previewCoverTemplate = (modelId, body) => apiRequest(`/device/template/${enc(modelId)}/preview`, { method: "POST", body, localErrors: true });
 
 // Real side-view pictures per brand kind: "apple" | "samsung" | "generic" (PNG, max 3 MB)
 export function saveSideTemplate(kind, file) {

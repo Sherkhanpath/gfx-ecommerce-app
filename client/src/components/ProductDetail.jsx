@@ -80,18 +80,21 @@ export default function ProductDetail({ product, paymentMethods = [] }) {
   const name = product.name || card.title;
   const primaryModel = product.primaryModelId || product.modelId || card.modelIds[0];
   const available = product.coverVariants || [];
-  const primaryVariant = available.find((v) => v.modelId === primaryModel) || available[0];
-  const [model, setModel] = useState(primaryVariant?.modelId);
-  const variant = available.find((v) => v.modelId === model) || primaryVariant;
+  const hasPublishedCover = Boolean(product.primaryMainUrl);
+  const extraPreviews = hasPublishedCover ? available.filter((v) => v.modelId !== primaryModel && v.mainUrl) : [];
+  const primaryVariant = available.find((v) => v.modelId === primaryModel) || (!hasPublishedCover ? available[0] : undefined);
+  const [model, setModel] = useState("");
+  const selectedVariant = (hasPublishedCover ? extraPreviews : available).find((v) => v.modelId === model);
+  const variant = selectedVariant || primaryVariant;
   const brands = [...new Map(available.map((v) => [v.brandId, v.brandName]))];
   const models = available.filter((v) => v.brandId === variant?.brandId);
-  const displayModel = variant?.modelId || primaryModel;
+  const displayModel = hasPublishedCover ? primaryModel : variant?.modelId || primaryModel;
   const device = displayModel ? modelLabel(displayModel) : product.device;
   const hasDescription = product.description && product.description !== name;
   const description = hasDescription
     ? product.description
     : device && t("Made for {device}.", { device });
-  const mainImage = variant?.mainUrl || (product.images?.back?.url ? imageUrl({ image: product.images.back }) : card.image);
+  const mainImage = variant?.mainUrl || product.primaryMainUrl || (product.images?.back?.url ? imageUrl({ image: product.images.back }) : card.image);
   const sideImage = variant ? variant.sideUrl : card.views.find(({ key }) => key === "side")?.url;
   const discount = calcDiscount(card.oldPrice, card.price);
   const hasOldPrice = Number.isFinite(card.oldPrice) && Number.isFinite(card.price) && card.oldPrice > card.price;
@@ -101,7 +104,7 @@ export default function ProductDetail({ product, paymentMethods = [] }) {
     <article className="grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] lg:gap-6">
       <ProductGallery
         key={`${card.id}:${variant?.modelId || ""}`}
-        card={card} name={name} mainImage={mainImage} sideImage={sideImage} saved={Boolean(variant)}
+        card={card} name={name} mainImage={mainImage} sideImage={sideImage} saved={hasPublishedCover || Boolean(variant)}
       />
       <div className="min-w-0">
         <p className="text-[10px] font-semibold leading-4 text-gray-600 lg:text-[11px]">{BRAND_NAME}</p>
@@ -110,7 +113,27 @@ export default function ProductDetail({ product, paymentMethods = [] }) {
         {available.length === 1 && hasDescription && (
           <p className="mt-2 text-[13px] leading-5 text-gray-600 lg:text-sm">{modelLabel(variant.modelId)}</p>
         )}
-        {available.length > 1 && (
+        {extraPreviews.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-end gap-2 text-[13px] leading-5 text-gray-700 lg:text-sm">
+            <label className="min-w-0 flex-1">
+              <span className="block font-medium">{t("Preview on Other Models")}</span>
+              <select
+                className="mt-1 w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5"
+                value={selectedVariant?.modelId || ""}
+                onChange={(e) => setModel(e.target.value)}
+              >
+                <option value="" disabled>{t("Select a model")}</option>
+                {extraPreviews.map((v) => <option key={v.modelId} value={v.modelId}>{modelLabel(v.modelId)}</option>)}
+              </select>
+            </label>
+            {selectedVariant && (
+              <button type="button" onClick={() => setModel("")} className="px-2 py-1.5 font-medium text-maroon underline">
+                {t("Back to Original")}
+              </button>
+            )}
+          </div>
+        )}
+        {!hasPublishedCover && available.length > 1 && (
           <div className="mt-3 grid grid-cols-2 gap-2 text-[13px] leading-5 text-gray-700 lg:text-sm">
             <label className="min-w-0">
               <span className="block font-medium">{t("Brand")}</span>
@@ -167,7 +190,7 @@ export default function ProductDetail({ product, paymentMethods = [] }) {
             {t("Buy Now")}
           </button>
         </section>
-        {available.length === 0 && otherModels.length > 0 && (
+        {!hasPublishedCover && available.length === 0 && otherModels.length > 0 && (
           <section aria-labelledby="product-compatibility" className="mt-5 border-t border-stone-200 pt-4">
             <h2 id="product-compatibility" className="text-[13px] font-semibold leading-5 text-maroon lg:text-sm">{t("Also available for")}</h2>
             <ul className="mt-2 space-y-1 text-[13px] leading-5 text-gray-600 lg:text-sm">

@@ -5,7 +5,10 @@ import ModelTemplate from "../models/ModelTemplate.js";
 import SideTemplate from "../models/SideTemplate.js";
 import { deleteImage, uploadImage } from "../config/cloudinary.js";
 import { DEVICES, isModelId } from "../utils/devices.js";
-import { approveCoverTemplate } from "../utils/coverVariants.js";
+import { approveCoverTemplate, coverImageDataUrl, sameVersion } from "../utils/coverVariants.js";
+import { readReviewedCoverArtwork } from "../utils/coverProductPreviews.js";
+import { prepareCoverTemplate, renderCoverMain } from "../utils/coverTemplateRenderer.js";
+import { PUBLIC_PRODUCT_FIELDS, publicProduct } from "../utils/publicProducts.js";
 
 const FOLDER = "ecommerce/templates";
 const DEFAULT_LIMIT = 10;
@@ -69,11 +72,12 @@ export const getPublic = async (req, res) => {
   const asked = parseInt(req.query.limit, 10);
   const limit = Math.min(asked > 0 ? asked : DEFAULT_LIMIT, MAX_LIMIT);
   const match = { visible: true, models: modelId };
-  const pMatch = { $or: [{ modelIds: modelId }, { modelId }], hidden: { $ne: true }, status: { $ne: "inactive" } }; // one product can hold many models
+  // The listing assignments carry only the primary model for Phase 2 covers.
+  const pMatch = { $or: [{ modelIds: modelId }, { modelId }], hidden: { $ne: true }, status: { $ne: "inactive" } };
   const [count, pCount, products, tpl] = await Promise.all([
     Cover.countDocuments(match),
     Product.countDocuments(pMatch),
-    Product.find(pMatch).select("-sku -__v -updatedAt").sort({ createdAt: -1 }).limit(limit), // products first, newest first
+    Product.find(pMatch).select(PUBLIC_PRODUCT_FIELDS).sort({ createdAt: -1 }).limit(limit), // products first, newest first
     ModelTemplate.findOne({ modelId }),
   ]);
   const room = limit - products.length;
@@ -84,19 +88,21 @@ export const getPublic = async (req, res) => {
         { $project: { name: 1, image: 1, newRate: 1, oldRate: 1, discount: 1 } },
       ])
     : [];
-  res.json({ total: count + pCount, template: tpl?.template?.url || null, covers, products });
+  res.json({ total: count + pCount, template: tpl?.template?.url || null, covers, products: products.map((product) => publicProduct(product)) });
 };
 
 // GET /api/device/admin  (admin) -> { templates: { modelId: url }, sideTemplates: { apple, samsung, generic: url }, counts: { modelId: cover count } }
 export const getAdmin = async (req, res) => {
-  const [templates, sides, counts, approved] = await Promise.all([
-    ModelTemplate.find({}, "modelId template"), SideTemplate.find({}, "kind template"), coverCounts(false),
-    ModelTemplate.collection.find({ "coverApproval.version": { $exists: true } }, { projection: { modelId: 1, "coverApproval.version": 1 } }).toArray(),
+  const [templates, sides, counts] = await Promise.all([
+    ModelTemplate.collection.find({}, { projection: { modelId: 1, "template.url": 1, "coverApproval.version": 1 } }).toArray(),
+    SideTemplate.find({}, "kind template"),
+    req.query.templatesOnly === "1" ? undefined : coverCounts(false),
   ]);
+  res.set("Cache-Control", "no-store");
   res.json({
     templates: Object.fromEntries(templates.map((t) => [t.modelId, t.template?.url || ""])),
     sideTemplates: Object.fromEntries(sides.map((t) => [t.kind, t.template?.url || ""])),
-    approvedTemplates: Object.fromEntries(approved.map((t) => [t.modelId, t.coverApproval.version])),
+    approvedTemplates: Object.fromEntries(templates.flatMap((t) => t.coverApproval?.version ? [[t.modelId, t.coverApproval.version]] : [])),
     counts,
   });
 };
@@ -169,7 +175,78 @@ export const setTemplate = async (req, res) => {
 export const approveTemplate = async (req, res) => {
   const { modelId } = req.params;
   checkModel(modelId);
-  res.json(await approveCoverTemplate(modelId));
+  if (!req.file) return res.json(await approveCoverTemplate(modelId));
+
+  const approval = await prepareReplacement(req.file);
+  if (req.body.templateVersion !== approval.version) throw fail(409, "Preview the replacement template before approving it.");
+  const current = await ModelTemplate.collection.findOne(
+    { modelId }, { projection: { template: 1, updatedAt: 1, "coverApproval.version": 1 } }
+  );
+  const conflict = () => fail(409, "The approved template changed. Reopen Change Template and review the latest template.");
+  if ((current?.coverApproval?.version || "") !== req.body.expectedVersion) throw conflict();
+
+  let template;
+  try {
+    template = await uploadImage(req.file.buffer, FOLDER);
+  } catch {
+    throw fail(502, "Could not save the template image, please try again");
+  }
+  try {
+    if (current) {
+      const updated = await ModelTemplate.updateOne(
+        { _id: current._id, "template.url": current.template?.url, ...sameVersion(current) },
+        { $set: { template, coverApproval: approval } },
+        { runValidators: true }
+      );
+      if (!updated.matchedCount) throw conflict();
+    } else {
+      await ModelTemplate.create({ modelId, template, coverApproval: approval });
+    }
+  } catch (error) {
+    // Leave the uploaded asset available if the database acknowledgement was uncertain.
+    if (error.status === 409 || error.code === 11000 || error.name === "ValidationError") await deleteImage(template.publicId);
+    if (error.code === 11000) throw conflict();
+    throw error;
+  }
+  await deleteImage(current?.template?.publicId);
+  res.json({ modelId, template: template.url, templateVersion: approval.version });
+};
+
+async function prepareReplacement(file) {
+  if (!file) throw fail(400, "Choose a replacement template.");
+  try {
+    return await prepareCoverTemplate(file.buffer);
+  } catch (error) {
+    throw fail(422, error.message);
+  }
+}
+
+export const previewTemplateReplacement = async (req, res) => {
+  checkModel(req.params.modelId);
+  const approval = await prepareReplacement(req.files?.template?.[0]);
+  const file = req.files?.image?.[0];
+  let sourceArtwork;
+  if (!file && req.body.productId) {
+    if (typeof req.body.productId !== "string" || !/^[a-f0-9]{24}$/i.test(req.body.productId)) throw fail(404, "Product not found");
+    const product = await Product.findById(req.body.productId).select("+coverVariantSet");
+    if (!product?.coverVariantSet?.previewModelIds) throw fail(404, "Product not found");
+    sourceArtwork = product.coverVariantSet.sourceArtwork;
+  }
+  let mainUrl;
+  if (file || sourceArtwork) {
+    const source = await readReviewedCoverArtwork(file, sourceArtwork);
+    try {
+      const rendered = await renderCoverMain(source, approval);
+      mainUrl = coverImageDataUrl(rendered.main);
+    } catch (error) {
+      throw fail(422, error.message);
+    }
+  }
+  res.set("Cache-Control", "no-store").json({
+    templateVersion: approval.version,
+    templateUrl: coverImageDataUrl(approval.frame),
+    mainUrl,
+  });
 };
 
 // DELETE /api/device/template/:modelId  (admin)

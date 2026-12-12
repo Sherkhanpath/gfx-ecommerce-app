@@ -10,17 +10,22 @@ import { getProductById } from "../services/productService.js";
 
 export default function ProductDetailPage() {
   const { id } = useParams();
+  return <ProductById key={id} id={id} />;
+}
+
+function ProductById({ id }) {
   const { t } = useLanguage();
-  const enabled = Boolean(productDetailPath(id));
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState({ status: "loading" });
 
   useEffect(() => {
-    if (!enabled) return;
     let current = true;
     getProductById(id).then(
       (product) => {
-        if (current) setResult(product ? { status: "ready", product } : { status: "missing" });
+        if (current) {
+          const path = product && productDetailPath(id, Boolean(product.primaryMainUrl));
+          setResult(path ? { status: "ready", product } : { status: "missing" });
+        }
       },
       (error) => {
         if (current) setResult({ status: error.status === 404 ? "missing" : "error" });
@@ -29,13 +34,13 @@ export default function ProductDetailPage() {
     return () => {
       current = false;
     };
-  }, [enabled, id, attempt]);
+  }, [id, attempt]);
 
   const retry = () => {
     setResult({ status: "loading" });
     setAttempt((value) => value + 1);
   };
-  const status = enabled ? result.status : "missing";
+  const { status } = result;
   return (
     <>
       <Navbar />

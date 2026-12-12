@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { Camera } from "lucide-react";
+import { Camera, Eye, EyeOff } from "lucide-react";
+import { changePassword } from "../services/authService.js";
 import { removePhoto, uploadPhoto } from "../services/profileService.js";
 import Navbar from "../components/Navbar.jsx";
 import Footer from "../components/Footer.jsx";
@@ -13,11 +14,14 @@ import { useTheme } from "../context/ThemeContext.jsx";
 const row = "flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left text-sm hover:bg-gray-50";
 
 // /profile: account options (login required, see App.jsx).
-// Only Language and Dark mode work; every other option just says "Coming soon".
 export default function Profile() {
   const { user, logout, refreshUser } = useAuth();
   const navigate = useNavigate();
   const [showInfo, setShowInfo] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [visiblePasswords, setVisiblePasswords] = useState({});
+  const [passwordPending, setPasswordPending] = useState(false);
+  const [passwordNotice, setPasswordNotice] = useState(null);
   const { lang, setLang, t } = useLanguage();
   const { theme, toggle } = useTheme();
   const showToast = useToast();
@@ -25,11 +29,29 @@ export default function Profile() {
 
   // Rows that only show "Coming soon": [label, small text under it]
   const groups = [
-    [["Change password"]],
     [["Order history"], ["Order tracking"]],
     [["Help / Support"], ["Contact us"]],
     [["Delete account", null, true]],
   ];
+
+  const submitPassword = async (event) => {
+    event.preventDefault();
+    if (passwordPending) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    setPasswordNotice(null);
+    setPasswordPending(true);
+    try {
+      const message = await changePassword(fields.get("currentPassword"), fields.get("newPassword"), fields.get("confirmNewPassword"), lang);
+      form.reset();
+      setVisiblePasswords({});
+      setPasswordNotice({ message });
+    } catch (error) {
+      if (!error.handled) setPasswordNotice({ message: error.message, error: true });
+    } finally {
+      setPasswordPending(false);
+    }
+  };
 
   // Photo: pick -> square preview -> save (cropped to 512x512 in the browser)
   const fileRef = useRef(null);
@@ -188,6 +210,58 @@ export default function Profile() {
               <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${theme === "dark" ? "left-[22px]" : "left-0.5"}`} />
             </button>
           </div>
+        </section>
+
+        <section className={card}>
+          <button type="button" onClick={() => {
+            setShowPassword((open) => !open);
+            setVisiblePasswords({});
+            setPasswordNotice(null);
+          }}
+            aria-expanded={showPassword} aria-controls="change-password-form" disabled={passwordPending} className={row}>
+            <span className="font-medium">{t("Change password")}</span>
+            <span aria-hidden="true" className={`text-gray-400 transition ${showPassword ? "rotate-90" : ""}`}>&rsaquo;</span>
+          </button>
+          {showPassword && (
+            <form id="change-password-form" onSubmit={submitPassword} className="px-5 py-3.5">
+              <fieldset disabled={passwordPending} className="space-y-3">
+                {[
+                  ["currentPassword", "Current Password", "current-password"],
+                  ["newPassword", "New Password", "new-password"],
+                  ["confirmNewPassword", "Confirm New Password", "new-password"],
+                ].map(([name, label, autoComplete]) => {
+                  const id = `change-password-${name}`;
+                  const visible = visiblePasswords[name];
+                  const Icon = visible ? EyeOff : Eye;
+                  return (
+                    <div key={name}>
+                      <label htmlFor={id} className="mb-1 block text-sm font-medium text-gray-700">{t(label)}</label>
+                      <div className="relative">
+                        <input id={id} name={name} type={visible ? "text" : "password"} autoComplete={autoComplete}
+                          autoCapitalize="none" autoCorrect="off" spellCheck={false} required
+                          className="block w-full rounded-lg border border-gray-300 py-2.5 pl-3 pr-10 text-sm outline-none focus:ring-2 focus:ring-[#E8731A]/40" />
+                        <button type="button" aria-controls={id}
+                          aria-label={`${t(visible ? "Hide password" : "Show password")} (${t(label)})`}
+                          onClick={() => setVisiblePasswords((fields) => ({ ...fields, [name]: !fields[name] }))}
+                          className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-gray-500">
+                          <Icon size={18} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+                {passwordNotice && (
+                  <p role={passwordNotice.error ? "alert" : "status"} className={`text-sm ${passwordNotice.error ? "text-red-600" : "text-green-700"}`}>
+                    {t(passwordNotice.message)}
+                  </p>
+                )}
+                <button type="submit" disabled={passwordPending}
+                  className="rounded-lg bg-[#E8731A] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60">
+                  {t(passwordPending ? "Saving password..." : "Save new password")}
+                </button>
+              </fieldset>
+            </form>
+          )}
         </section>
 
         {groups.map((g, i) => (
