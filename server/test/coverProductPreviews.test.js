@@ -131,6 +131,25 @@ async function review(req) {
   return res.body;
 }
 
+test("legacy model assignments and uploaded side images can still create a cover", async (t) => {
+  const { docs, images } = mockStorage(t);
+  docs.clear();
+  const res = response();
+  await createProduct({
+    body: {
+      description: "Legacy cover", modelIds: JSON.stringify([primary, sameBrand]),
+      section: "top", oldRate: "1000", newRate: "750", status: "active", stock: "4", sideSource: "uploaded",
+    },
+    files: { image: [{ buffer: artwork }], sideImage: [{ buffer: baseTemplate }] },
+  }, res);
+
+  assert.equal(res.statusCode, 201);
+  assert.deepEqual([...res.body.modelIds], [primary, sameBrand]);
+  assert.equal(res.body.coverVariantSet, undefined);
+  assert.equal(res.body.images.side.source, "uploaded");
+  assert.deepEqual(images.get(res.body.images.side.publicId), baseTemplate);
+});
+
 test("draft previews use each approved frame and concurrent save retries publish one product", async (t) => {
   const { products, images, destroyed } = mockStorage(t);
   const req = coverRequest({ showInModule: "false" });

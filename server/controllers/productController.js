@@ -333,7 +333,7 @@ async function saveCoverPilot(req, res, product) {
 // POST /api/products  (admin, multipart: description, stock, status, device, section, oldRate, newRate, image)
 export const createProduct = async (req, res) => {
   if (isTShirtCategory(req.body.category)) return saveTShirt(req, res);
-  if (req.body.category === phoneCoverCategory || req.body.coverDraftId || req.body.primaryModelId || readModelIds(req.body).length) {
+  if (req.body.category === phoneCoverCategory || req.body.coverDraftId || req.body.primaryModelId || req.body.coverPreviewToken) {
     return saveReviewedCover(req, res);
   }
   const { error, data } = readFields(req.body, await sectionsFor(req.body));
