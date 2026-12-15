@@ -74,6 +74,7 @@ export default function PhoneCoverForm({ onClose, onDone, product, modules }) {
   const [artworkError, setArtworkError] = useState("");
   const [review, setReview] = useState(null);
   const [busy, setBusy] = useState("");
+  const saving = busy === "saving";
   const [failure, setFailure] = useState("");
   const [errors, setErrors] = useState({});
   const [changing, setChanging] = useState(null);
@@ -90,7 +91,12 @@ export default function PhoneCoverForm({ onClose, onDone, product, modules }) {
     .map((row) => [row.modelId, row]));
   const primaryPreview = rows.get(primaryId);
   const canGenerate = Boolean(primaryId && artwork && !artworkError && settings);
-  const canSave = Boolean(canGenerate && review?.previewToken && selectedIds.every((modelId) => rows.get(modelId)?.mainUrl));
+  const canPublish = Boolean(canGenerate && review?.previewToken && selectedIds.every((modelId) => rows.get(modelId)?.mainUrl));
+  const publishedPrimary = published?.variants.find((variant) => variant.modelId === primaryId && variant.main?.url);
+  const keepPublished = Boolean(!canPublish && !file && !artworkError && publishedPrimary
+    && primaryId === published.primaryModelId && extraIds.length === published.previewModelIds?.length
+    && extraIds.every((modelId, i) => modelId === published.previewModelIds[i]));
+  const canSave = canPublish || keepPublished;
   const rateError = values.oldRate !== "" && values.newRate !== "" && !(Number(values.newRate) < Number(values.oldRate))
     ? "Selling Price must be lower than Old Rate" : "";
   const moduleTitle = module.showNew ? module.newTitle : module.options.find((option) => option.key === module.value)?.title;
@@ -223,9 +229,9 @@ export default function PhoneCoverForm({ onClose, onDone, product, modules }) {
     const data = formData();
     Object.entries(values).forEach(([key, value]) => data.append(key, value));
     module.append(data);
-    data.append("showInModule", String(module.showNew));
+    data.append("showInModule", String(module.showInModule));
     data.append("category", "Phone Cover");
-    data.append("coverPreviewToken", review.previewToken);
+    if (canPublish) data.append("coverPreviewToken", review.previewToken);
     setBusy("saving");
     setFailure("");
     try {
@@ -271,12 +277,15 @@ export default function PhoneCoverForm({ onClose, onDone, product, modules }) {
     if (settings && !templateFor(modelId).version) return "No approved back template. Open Change Template to approve one.";
     return rows.get(modelId)?.error;
   };
-  const saveHint = !primaryId ? "Choose a primary device and model before saving."
+  const saveHint = keepPublished ? "You can save these changes with the existing published previews."
+    : canPublish ? "All selected previews are ready to save."
+    : !primaryId ? "Choose a primary device and model before saving."
     : !artwork || artworkError ? "Upload a valid print design before saving."
     : selectedIds.some((modelId) => modelProblem(modelId)) ? "Fix the model rows with errors or remove the affected preview models before saving."
-    : !canSave ? "Generate and review current previews for all selected models before saving."
-    : "All selected previews are ready to save.";
+    : "Generate and review current previews for all selected models before saving.";
   const publishedPreview = (modelId) => !file ? published?.variants.find((variant) => variant.modelId === modelId) : undefined;
+  const reviewMain = keepPublished ? publishedPrimary.main.url : primaryPreview?.mainUrl;
+  const reviewSide = keepPublished ? publishedPrimary.side?.url : primaryPreview?.sideUrl;
 
   return (
     <>
@@ -437,18 +446,20 @@ export default function PhoneCoverForm({ onClose, onDone, product, modules }) {
               <div className={panel}>
                 <h4 className="text-sm font-semibold text-gray-700">Primary cover summary</h4>
                 <p className="text-sm text-gray-600">{primaryLabel || "No primary model selected."}</p>
-                {primaryPreview?.mainUrl && <CoverImage compact label={`${primaryLabel} reviewed primary preview`} src={primaryPreview.mainUrl} />}
-                {primaryPreview?.sideUrl && <CoverImage compact label={`${primaryLabel} reviewed side preview`} src={primaryPreview.sideUrl} />}
+                {reviewMain && <CoverImage compact label={`${primaryLabel} primary preview`} src={reviewMain} />}
+                {reviewSide && <CoverImage compact label={`${primaryLabel} side preview`} src={reviewSide} />}
               </div>
               <div className={panel}>
                 <h4 className="text-sm font-semibold text-gray-700">Where this product will appear</h4>
-                <p className="break-words text-sm text-gray-600">{module.showNew ? moduleTitle || "No storefront module selected." : "Device Cover only"}</p>
+                <p className="break-words text-sm text-gray-600">{module.showInModule ? moduleTitle || "No storefront module selected." : "Device Cover only"}</p>
                 {(values.status === "inactive" || product?.hidden) && <p className="text-xs text-gray-600">Product visibility is {product?.hidden ? "Hidden" : "Inactive"}.</p>}
               </div>
             </div>
             <div className={panel}>
               <h4 className="text-sm font-semibold text-gray-700">Extra model previews</h4>
-              {extraIds.some((modelId) => rows.get(modelId)?.mainUrl) ? (
+              {keepPublished && extraIds.length ? (
+                <p className="text-sm text-gray-600">The published model previews will stay in use.</p>
+              ) : extraIds.some((modelId) => rows.get(modelId)?.mainUrl) ? (
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {extraIds.filter((modelId) => rows.get(modelId)?.mainUrl).map((modelId) => (
                     <figure key={modelId}>
@@ -463,7 +474,11 @@ export default function PhoneCoverForm({ onClose, onDone, product, modules }) {
             {failure && <p role="alert" className="text-sm text-red-700">{failure}</p>}
             <div className="flex flex-wrap justify-end gap-2 border-t border-gray-200 pt-4">
               <button type="button" disabled={!canGenerate} onClick={generate} className={button}>Generate Previews</button>
-              <button type="submit" disabled={!canSave} className="rounded-lg bg-[#E8731A] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy === "saving" ? "Saving…" : "Save Product"}</button>
+              <button type="submit" disabled={!canSave || saving} aria-busy={saving}
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#E8731A] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                {saving && <span aria-hidden="true" className="size-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />}
+                {saving ? "Saving…" : "Save Product"}
+              </button>
             </div>
           </Section>
         </fieldset>

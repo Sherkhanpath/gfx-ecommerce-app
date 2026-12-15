@@ -13,7 +13,7 @@ export const getModuleConfig = () => apiRequest("/sections/config");
 export const saveModuleConfig = (modules) => apiRequest("/sections/config", { method: "PUT", body: { modules } });
 
 // Category menu: [{ key, titleEn, titleHi, count }] (sections with Active products only)
-export const getCategories = () => apiRequest("/sections/categories");
+export const getCategories = () => apiRequest("/sections/categories", { localErrors: true });
 
 // { key, titleEn, titleHi, count, products } for one section's Active products
 export const getCategoryProducts = (key) => apiRequest(`/sections/categories/${encodeURIComponent(key)}/products`);

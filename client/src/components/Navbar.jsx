@@ -24,32 +24,40 @@ export default function Navbar() {
 
   // Category: every section that has Active products (loaded each time the list opens, so new sections appear by themselves)
   const [catOpen, setCatOpen] = useState(false);
-  const [categories, setCategories] = useState([]);
-  const toggleCat = () => {
-    if (!catOpen) getCategories().then((c) => setCategories(Array.isArray(c) ? c : [])).catch(() => {});
-    setCatOpen(!catOpen);
-  };
+  const [categoryMenu, setCategoryMenu] = useState({ status: "loading", items: [] });
   useEffect(() => {
     if (!catOpen) return;
+    let active = true;
+    setCategoryMenu({ status: "loading", items: [] });
+    getCategories().then(
+      (items) => { if (active) setCategoryMenu({ status: "ready", items: Array.isArray(items) ? items : [] }); },
+      () => { if (active) setCategoryMenu({ status: "error", items: [] }); },
+    );
     const onDown = (e) => !e.target.closest("[data-cat]") && setCatOpen(false);
     const onKey = (e) => e.key === "Escape" && setCatOpen(false);
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
     return () => {
+      active = false;
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
   }, [catOpen]);
   const catTitle = (c) => (lang === "hi" && c.titleHi ? c.titleHi : c.titleEn);
-  const catItems = categories.map((c) => (
+  const catItems = categoryMenu.items.map((c) => (
     <li key={c.key} role="option" aria-selected={pathname === `/category/${c.key}`}>
       <Link to={`/category/${c.key}`} onClick={() => setCatOpen(false)} className="block rounded-lg px-3 py-2 text-sm text-gray-700 hover:text-[#E8731A]">
         {catTitle(c)}
       </Link>
     </li>
   ));
+  if (catItems.length === 0) {
+    const message = categoryMenu.status === "loading" ? "Loading..."
+      : categoryMenu.status === "error" ? "Could not load categories" : "No categories available";
+    catItems.push(<li key="category-status" role="presentation" className="px-3 py-2 text-sm text-gray-600"><span role="status">{t(message)}</span></li>);
+  }
   const catBtn = (extra) => (
-    <button type="button" aria-haspopup="listbox" aria-expanded={catOpen} onClick={toggleCat} className={`flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm font-medium transition ${catOpen || pathname.startsWith("/category/") ? "text-[#E8731A]" : "text-gray-700 hover:text-[#E8731A]"} ${extra}`}>
+    <button type="button" aria-haspopup="listbox" aria-expanded={catOpen} onClick={() => setCatOpen((open) => !open)} className={`flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm font-medium transition ${catOpen || pathname.startsWith("/category/") ? "text-[#E8731A]" : "text-gray-700 hover:text-[#E8731A]"} ${extra}`}>
       {t("Category")}
       <ChevronDown size={14} className={`transition ${catOpen ? "rotate-180" : ""}`} />
     </button>

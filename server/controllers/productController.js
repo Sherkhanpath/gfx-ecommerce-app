@@ -260,6 +260,26 @@ async function saveReviewedCover(req, res, product) {
   const { error, data } = readFields({ ...req.body, modelIds: [selection.primaryModelId] }, sections);
   if (error) throw coverError(400, error);
   if (showInModule !== undefined) data.showInModule = showInModule === true || showInModule === "true";
+
+  if (product && !req.body.coverPreviewToken) {
+    const published = product.coverVariantSet;
+    const sameModels = selection.primaryModelId === published.primaryModelId
+      && selection.previewModelIds.length === published.previewModelIds.length
+      && selection.previewModelIds.every((id, i) => id === published.previewModelIds[i]);
+    const hasPublishedBack = published.variants.some((variant) => variant.modelId === selection.primaryModelId && variant.main?.url);
+    if (file || !sameModels || !hasPublishedBack) {
+      throw coverError(409, "Generate and review previews before saving changes to the cover.");
+    }
+    const mod = await applyNewModule(req.body, data);
+    if (mod?.error) throw coverError(400, mod.error);
+    const saved = await Product.findOneAndUpdate(
+      { _id: product._id, ...sameVersion(product) },
+      { $set: data }, { new: true, runValidators: true }
+    ).select("+coverVariantSet");
+    if (!saved) throw coverError(409, "The product changed while saving. Reopen it and try again.");
+    return sendReviewedCover(res, saved, 200);
+  }
+
   const source = await readReviewedCoverArtwork(file, product?.coverVariantSet.sourceArtwork);
   const batch = await prepareCoverPreviewBatch({ selection, source, productId, updatedAt: product?.updatedAt });
   checkCoverReviewKey(batch, req.body.coverPreviewToken);

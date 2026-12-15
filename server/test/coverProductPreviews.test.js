@@ -198,6 +198,34 @@ test("draft previews use each approved frame and concurrent save retries publish
   assert.equal(images.size, 4);
 });
 
+test("storefront visibility can be edited while keeping the published cover previews", async (t) => {
+  const { docs, images, destroyed } = mockStorage(t);
+  const req = coverRequest({ showInModule: "false" });
+  req.body.coverPreviewToken = (await review(req)).previewToken;
+  const created = response();
+  await createProduct(req, created);
+  const original = created.body;
+  const id = String(original._id);
+  const originalImages = [...images.keys()];
+  docs.clear();
+
+  const body = { ...req.body, showInModule: "true", status: "active" };
+  delete body.coverPreviewToken;
+  const edit = { params: { id }, body, files: {} };
+  const updated = response();
+  await updateProduct(edit, updated);
+  assert.equal(updated.statusCode, 200);
+  assert.equal(updated.body.showInModule, true);
+  assert.equal(updated.body.status, "active");
+  assert.deepEqual(updated.body.coverVariantSet, original.coverVariantSet);
+  assert.deepEqual(updated.body.images, original.images);
+  assert.deepEqual([...images.keys()], originalImages);
+  assert.deepEqual(destroyed, []);
+
+  await assert.rejects(updateProduct({ ...edit, body: { ...body, previewModelIds: "[]" } }, response()), { status: 409 });
+  await assert.rejects(updateProduct({ ...edit, files: req.files }, response()), { status: 409 });
+});
+
 test("missing templates, stale review tokens and storage errors do not publish a product", async (t) => {
   const { docs, products, images, failUpload, onUpload } = mockStorage(t);
   const req = coverRequest();

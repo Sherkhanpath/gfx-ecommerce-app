@@ -16,28 +16,36 @@ export function Field({ label, id, error, children }) {
 
 const NEW_VALUE = "__new";
 
-export function useProductModule(initialSection, modules, initialShowInModule = false) {
+export function useProductModule(initialSection, modules, initialShowInModule) {
+  const tracksVisibility = initialShowInModule !== undefined;
   const [section, setSection] = useState(() => sectionKey(initialSection) || "");
-  const [showNew, setShowNew] = useState(initialShowInModule);
-  const [enteredName, setNewName] = useState(initialShowInModule ? null : "");
+  const [showNew, setShowNew] = useState(false);
+  const [showInModule, setShowInModule] = useState(initialShowInModule ?? false);
+  const [newName, setNewName] = useState("");
   const [error, setError] = useState("");
   const options = [...SECTION_LIST, ...modules];
-  const newName = enteredName ?? options.find((option) => option.key === section)?.title ?? "";
   const newTitle = newName.trim().replace(/\s+/g, " ");
   const existing = options.find((s) => s.title.toLowerCase() === newTitle.toLowerCase());
   const createsModule = showNew && !!newTitle && !existing;
   const value = showNew && newTitle ? (existing?.key || NEW_VALUE) : section;
 
   return {
-    showNew, newName, newTitle, options, value, createsModule, error, focusNewName: enteredName !== null,
+    showNew, showInModule: tracksVisibility ? showInModule : showNew, newName, newTitle, options, value, createsModule, error,
     select(key) {
       setSection(key);
       setShowNew(false);
+      if (tracksVisibility) setShowInModule(Boolean(key));
       setNewName("");
       setError("");
     },
+    startNew() {
+      setShowNew(true);
+      if (tracksVisibility) setShowInModule(true);
+      setError("");
+    },
     toggle(next) {
-      setShowNew(next);
+      if (tracksVisibility) setShowInModule(next);
+      if (!tracksVisibility || !next) setShowNew(next);
       if (!next) setNewName("");
       setError("");
     },
@@ -59,7 +67,7 @@ export function useProductModule(initialSection, modules, initialShowInModule = 
 
 export function ModuleFields({ module, label = "Module" }) {
   const id = useId();
-  const { showNew, newName, newTitle, options, value, createsModule, error, focusNewName, select, toggle, rename } = module;
+  const { showNew, showInModule, newName, newTitle, options, value, createsModule, error, select, startNew, toggle, rename } = module;
   const sectionError = !showNew && error;
   const nameError = showNew && error;
 
@@ -71,7 +79,7 @@ export function ModuleFields({ module, label = "Module" }) {
           {options.map((s) => <option key={s.key} value={s.key}>{s.title}</option>)}
           {createsModule && <option value={NEW_VALUE}>{newTitle}</option>}
         </select>
-        <button type="button" onClick={() => toggle(true)} className="mt-2 rounded-lg border border-[#4A0E1E] px-3 py-1.5 text-xs font-semibold text-[#4A0E1E] hover:bg-[#4A0E1E] hover:text-white">
+        <button type="button" onClick={startNew} className="mt-2 rounded-lg border border-[#4A0E1E] px-3 py-1.5 text-xs font-semibold text-[#4A0E1E] hover:bg-[#4A0E1E] hover:text-white">
           + Create New Section
         </button>
       </Field>
@@ -80,7 +88,7 @@ export function ModuleFields({ module, label = "Module" }) {
         <div className="flex gap-5 py-2 text-sm">
           {[["No", false], ["Yes", true]].map(([label, val]) => (
             <label key={label} className="flex items-center gap-1.5">
-              <input type="radio" name="showInModule" checked={showNew === val} onChange={() => toggle(val)} />
+              <input type="radio" name="showInModule" checked={showInModule === val} onChange={() => toggle(val)} />
               {label}
             </label>
           ))}
@@ -88,7 +96,7 @@ export function ModuleFields({ module, label = "Module" }) {
       </fieldset>
       {showNew && (
         <Field label="Module heading / name" id={`${id}-name`} error={nameError}>
-          <input id={`${id}-name`} className={inputCls(nameError)} value={newName} maxLength={60} placeholder="e.g. New Arrivals" autoFocus={focusNewName} onChange={(e) => rename(e.target.value)} />
+          <input id={`${id}-name`} className={inputCls(nameError)} value={newName} maxLength={60} placeholder="e.g. New Arrivals" autoFocus onChange={(e) => rename(e.target.value)} />
           <p className="mt-1 text-xs text-gray-500">This name is added to the Module dropdown, saved with the product, and shown as a new module on the user side.</p>
         </Field>
       )}

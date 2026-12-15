@@ -202,6 +202,8 @@ const HI = {
   "Loading...": "लोड हो रहा है...",
   "No products added yet": "अभी कोई प्रोडक्ट नहीं जोड़ा गया",
   "Something went wrong": "कुछ गलत हो गया",
+  "Could not load categories": "श्रेणियाँ लोड नहीं हो सकीं",
+  "No categories available": "कोई श्रेणी उपलब्ध नहीं है",
   "Retry": "फिर कोशिश करें",
 
   // Cards / popup
