@@ -16,4 +16,4 @@ export const saveModuleConfig = (modules) => apiRequest("/sections/config", { me
 export const getCategories = () => apiRequest("/sections/categories", { localErrors: true });
 
 // { key, titleEn, titleHi, count, products } for one section's Active products
-export const getCategoryProducts = (key) => apiRequest(`/sections/categories/${encodeURIComponent(key)}/products`);
+export const getCategoryProducts = (key, options) => apiRequest(`/sections/categories/${encodeURIComponent(key)}/products`, options);

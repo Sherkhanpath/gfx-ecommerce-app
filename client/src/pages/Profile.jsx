@@ -3,6 +3,7 @@ import { Camera, Eye, EyeOff } from "lucide-react";
 import { changePassword } from "../services/authService.js";
 import { removePhoto, uploadPhoto } from "../services/profileService.js";
 import Navbar from "../components/Navbar.jsx";
+import DeleteAccountDialog from "../components/DeleteAccountDialog.jsx";
 import Footer from "../components/Footer.jsx";
 import WhatsAppButton from "../components/WhatsAppButton.jsx";
 import { useNavigate } from "react-router-dom";
@@ -18,6 +19,7 @@ export default function Profile() {
   const { user, logout, refreshUser } = useAuth();
   const navigate = useNavigate();
   const [showInfo, setShowInfo] = useState(false);
+  const [showDeletion, setShowDeletion] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [visiblePasswords, setVisiblePasswords] = useState({});
   const [passwordPending, setPasswordPending] = useState(false);
@@ -27,11 +29,10 @@ export default function Profile() {
   const showToast = useToast();
   const soon = () => showToast(t("Coming soon"));
 
-  // Rows that only show "Coming soon": [label, small text under it]
   const groups = [
     [["Order history"], ["Order tracking"]],
     [["Help / Support"], ["Contact us"]],
-    [["Delete account", null, true]],
+    [["Delete account", null, true, () => setShowDeletion(true)]],
   ];
 
   const submitPassword = async (event) => {
@@ -266,8 +267,8 @@ export default function Profile() {
 
         {groups.map((g, i) => (
           <section key={i} className={card}>
-            {g.map(([label, sub, danger]) => (
-              <button key={label} onClick={soon} className={row}>
+            {g.map(([label, sub, danger, action]) => (
+              <button key={label} onClick={action ?? soon} className={row}>
                 <span className="min-w-0">
                   <span className={`block font-medium ${danger ? "text-red-600" : ""}`}>{t(label)}</span>
                   {sub && <span className="block truncate text-xs text-gray-500">{sub}</span>}
@@ -277,6 +278,7 @@ export default function Profile() {
             ))}
           </section>
         ))}
+        {showDeletion && <DeleteAccountDialog onClose={() => setShowDeletion(false)} />}
       </main>
       <Footer />
       <WhatsAppButton />

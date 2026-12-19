@@ -1,13 +1,15 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import AccountDeletion from "../models/AccountDeletion.js";
 import { deleteImage, uploadImage } from "../config/cloudinary.js";
 import { sendPasswordChangedEmail } from "../config/email.js";
 import { findPendingUser, initialVerification, invalidVerification, issueOtp, readEmail, verificationToken, verifyOtp } from "../utils/emailVerification.js";
 
 // User token: 7 days. Admin token (admin login only): 2 hours, marked with admin: true.
-const makeToken = (user) => jwt.sign({ id: user._id, sessionVersion: user.sessionVersion ?? 0 }, process.env.JWT_SECRET, { expiresIn: "7d" });
+// Distinguish separate logins even when both tokens are issued in the same second.
+const makeToken = (user) => jwt.sign({ id: user._id, sessionVersion: user.sessionVersion ?? 0 }, process.env.JWT_SECRET, { expiresIn: "7d", jwtid: randomUUID() });
 const makeAdminToken = (id) => jwt.sign({ id, admin: true }, process.env.JWT_SECRET, { expiresIn: "2h" });
 
 const publicUser = (user) => ({ _id: user._id, name: user.name, email: user.email, role: user.role, photo: user.photo?.url || "" });
@@ -110,18 +112,21 @@ function passwordChangeLocked(res, blockedUntil) {
   return res.status(429).json({ message: "Too many incorrect current passwords. Try again in 15 minutes." });
 }
 
-// PUT /api/auth/me/password (protected)
-export const changePassword = async (req, res) => {
-  if (req.user.role === "admin" || req.adminToken) return res.status(403).json({ message: "Not allowed" });
-
-  const { currentPassword, newPassword, confirmNewPassword, lang } = req.body ?? {};
-  const version = req.user.sessionVersion ?? 0;
-  const account = {
-    _id: req.user._id,
+function customerFilter(user) {
+  const version = user.sessionVersion ?? 0;
+  return {
+    _id: user._id,
     role: { $in: ["user", null] },
     emailVerified: { $ne: false },
     sessionVersion: version === 0 ? { $in: [0, null] } : version,
   };
+}
+
+// Both sensitive operations share the account's current-password retry limit.
+async function withCurrentPassword(req, res, onMatch) {
+  if (req.user.role === "admin" || req.adminToken) return res.status(403).json({ message: "Not allowed" });
+  const { currentPassword } = req.body ?? {};
+  const account = customerFilter(req.user);
 
   while (true) {
     const user = await User.findOne(account).select("password +passwordChangeAttempts");
@@ -147,32 +152,77 @@ export const changePassword = async (req, res) => {
       return res.status(400).json({ message: "Current password is incorrect." });
     }
 
+    // Retry if a concurrent password update changed the revision.
+    if (await onMatch(unchanged) !== false) return;
+  }
+}
+
+// PUT /api/auth/me/password (protected)
+export const changePassword = (req, res) =>
+  withCurrentPassword(req, res, async (unchanged) => {
+    const { newPassword, confirmNewPassword, lang } = req.body;
     // Match the signup form's minimum and reject input bcrypt would truncate.
     if (typeof newPassword !== "string" || newPassword.length < 6) {
       return res.status(400).json({ message: "Password must be at least 6 characters" });
     }
     if (Buffer.byteLength(newPassword) > 72) return res.status(400).json({ message: "New password is too long." });
     if (newPassword !== confirmNewPassword) return res.status(400).json({ message: "Passwords do not match" });
-    if (await bcrypt.compare(newPassword, user.password)) {
+    if (await bcrypt.compare(newPassword, unchanged.password)) {
       return res.status(400).json({ message: "New password must differ from your old password." });
     }
 
     const password = await bcrypt.hash(newPassword, 10);
-    const sessionVersion = version + 1;
-    const token = makeToken({ _id: user._id, sessionVersion });
+    const sessionVersion = (req.user.sessionVersion ?? 0) + 1;
+    const token = makeToken({ _id: req.user._id, sessionVersion });
     const updated = await User.findOneAndUpdate(unchanged, {
       $set: { password, sessionVersion },
       $unset: { passwordChangeAttempts: 1, passwordResetGrant: 1 },
     }, { new: true }).select("email");
-    if (!updated) continue;
+    if (!updated) return false;
 
     res.set("Cache-Control", "no-store").json({ message: "Password changed successfully", token });
     void sendPasswordChangedEmail(updated.email, lang).catch(() => {
       console.error("Password change confirmation email failed");
     });
-    return;
+  });
+
+// The proof has no login id, so it cannot be used as a bearer token.
+const deletionAudience = "account-deletion";
+const sessionDigest = (req) => createHash("sha256").update(req.headers.authorization).digest("hex");
+
+export const verifyDeletionPassword = (req, res) =>
+  withCurrentPassword(req, res, () => {
+    const proof = jwt.sign({}, process.env.JWT_SECRET, {
+      audience: deletionAudience, subject: sessionDigest(req), expiresIn: "5m",
+    });
+    res.set("Cache-Control", "no-store").json({ proof });
+  });
+
+export async function deleteAccount(req, res) {
+  if (req.user.role === "admin" || req.adminToken) return res.status(403).json({ message: "Not allowed" });
+  const { proof, reason } = req.body ?? {};
+  try {
+    jwt.verify(proof, process.env.JWT_SECRET, {
+      algorithms: ["HS256"], audience: deletionAudience, subject: sessionDigest(req),
+    });
+  } catch {
+    return res.status(400).json({ expired: true, message: "Please verify your password again." });
   }
-};
+  if (typeof reason !== "string" || !reason.trim()) {
+    return res.status(400).json({ message: "Please enter a reason." });
+  }
+  if (reason.length > 2000) return res.status(400).json({ message: "Reason must be 2,000 characters or fewer." });
+
+  // protect loads the user for every request, so removal revokes all sessions at commit.
+  const deleted = await User.db.transaction(async (session) => {
+    const result = await User.deleteOne(customerFilter(req.user), { session });
+    if (!result.deletedCount) return false;
+    await AccountDeletion.create([{ reason: reason.trim() }], { session });
+    return true;
+  });
+  if (!deleted) return res.status(401).json({ message: "Not authorized, token invalid" });
+  res.json({ message: "Your account has been deleted." });
+}
 
 // PUT /api/auth/me/photo (protected, multipart: image). Sets or replaces the logged-in user's own photo.
 export const uploadPhoto = async (req, res) => {

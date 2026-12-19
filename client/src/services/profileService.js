@@ -4,6 +4,16 @@ import { HttpError, apiRequest } from "./apiClient.js";
 import { getCurrentUser } from "./authService.js";
 import { saveUser, setLocalName } from "./session.js";
 
+export const verifyDeletionPassword = (currentPassword) =>
+  apiRequest("/auth/me/deletion/verify", {
+    method: "POST", scope: "user", localErrors: true, body: { currentPassword },
+  });
+
+export const deleteAccount = (proof, reason) =>
+  apiRequest("/auth/me", {
+    method: "DELETE", scope: "user", localErrors: true, body: { proof, reason },
+  });
+
 // { name, email, role }
 export async function getProfile() {
   const user = await getCurrentUser();

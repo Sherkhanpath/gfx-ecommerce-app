@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Star, X } from "lucide-react";
+import CoverLayers from "./CoverLayers.jsx";
 import SmartImage from "./SmartImage.jsx";
 import { CoverPhoto, useOutlineMask } from "./CoverArt.jsx";
 import useModelTemplate from "../hooks/useModelTemplate.js";
@@ -68,16 +69,16 @@ export default function ProductModal({ product, onClose }) {
         aria-modal="true"
         aria-label={product.title}
         tabIndex={-1}
-        className="animate-scale-in relative h-[92vh] w-full max-w-4xl overflow-y-auto rounded-t-2xl bg-white p-4 shadow-2xl outline-none sm:rounded-2xl sm:p-6 md:h-[min(92vh,640px)] md:overflow-hidden"
+        className={`animate-scale-in relative h-[92vh] w-full max-w-4xl overflow-y-auto rounded-t-2xl bg-white p-4 shadow-2xl outline-none sm:rounded-2xl sm:p-6 md:h-[min(92vh,640px)] ${isTShirt ? "md:overflow-hidden" : ""}`}
       >
         <WishlistButton productId={product.id} className="absolute right-12 top-3 z-10" />
         <button onClick={onClose} aria-label={t("Close")} className="absolute right-3 top-3 z-10 rounded-full bg-gray-100 p-1.5 hover:bg-gray-200">
           <X size={20} />
         </button>
 
-        <div className="grid gap-6 md:h-full md:grid-cols-2">
+        <div className={`grid gap-6 md:grid-cols-2 ${isTShirt ? "md:h-full" : ""}`}>
           {/* Gallery: same picture box (3:4) for every product, the phone is centred inside it */}
-          <div className="md:h-full md:overflow-y-auto">
+          <div className={isTShirt ? "md:h-full md:overflow-y-auto" : undefined}>
             <div
               className={`mx-auto ${isBundle ? "" : "max-w-xs"} overflow-hidden rounded-xl bg-gray-50`}
               onTouchStart={(e) => (touchX.current = e.touches[0].clientX)}
@@ -134,7 +135,7 @@ export default function ProductModal({ product, onClose }) {
           </div>
 
           {/* Details */}
-          <div className="md:h-full md:overflow-y-auto md:pr-1">
+          <div className={`md:pr-1 ${isTShirt ? "md:h-full md:overflow-y-auto" : ""}`}>
             <h2 className="pr-8 text-lg font-bold leading-snug text-maroon sm:text-xl">{product.title}</h2>
             <div className="mt-2 flex items-center gap-2 text-sm text-gray-600">
               <Stars rating={product.rating} />
@@ -173,6 +174,7 @@ export default function ProductModal({ product, onClose }) {
             </div>}
           </div>
         </div>
+        {!isTShirt && <CoverLayers />}
       </div>
     </div>,
     document.body

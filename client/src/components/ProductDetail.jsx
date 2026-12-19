@@ -46,9 +46,10 @@ function ProductGallery({ card, name, mainImage, sideImage, saved }) {
           )}
         </div>
       </div>
+      {views.length === 1 && <p className="mt-3 text-center text-sm font-semibold text-gray-600">{current.label}</p>}
       {views.length > 1 && (
         <ul className="mt-3 flex justify-center gap-4" aria-label={t("Product views")}>
-          {views.map(({ key, label, image }, index) => (
+          {views.map(({ key, label, image }) => (
             <li key={key}>
               <button
                 type="button"
@@ -64,7 +65,7 @@ function ProductGallery({ card, name, mainImage, sideImage, saved }) {
                 ) : (
                   <SmartImage src={image} variant="product" width={144} className="h-14 w-full lg:h-[76px]" />
                 )}
-                {index + 1}
+                {label}
               </button>
             </li>
           ))}
@@ -79,12 +80,14 @@ export default function ProductDetail({ product, paymentMethods = [] }) {
   const card = toCard(product);
   const name = product.name || card.title;
   const primaryModel = product.primaryModelId || product.modelId || card.modelIds[0];
-  const available = product.coverVariants || [];
+  const available = (product.coverVariants || []).filter((v) => v.mainUrl);
   const hasPublishedCover = Boolean(product.primaryMainUrl);
-  const extraPreviews = hasPublishedCover ? available.filter((v) => v.modelId !== primaryModel && v.mainUrl) : [];
-  const primaryVariant = available.find((v) => v.modelId === primaryModel) || (!hasPublishedCover ? available[0] : undefined);
+  const primaryVariant = available.find((v) => v.modelId === primaryModel);
+  // A legacy cover can have artwork for its primary model and renders only for other models.
+  const useModelPicker = !hasPublishedCover && Boolean(primaryVariant);
+  const extraPreviews = useModelPicker ? [] : available.filter((v) => v.modelId !== primaryModel);
   const [model, setModel] = useState("");
-  const selectedVariant = (hasPublishedCover ? extraPreviews : available).find((v) => v.modelId === model);
+  const selectedVariant = available.find((v) => v.modelId === model);
   const variant = selectedVariant || primaryVariant;
   const brands = [...new Map(available.map((v) => [v.brandId, v.brandName]))];
   const models = available.filter((v) => v.brandId === variant?.brandId);
@@ -94,7 +97,9 @@ export default function ProductDetail({ product, paymentMethods = [] }) {
   const description = hasDescription
     ? product.description
     : device && t("Made for {device}.", { device });
-  const mainImage = variant?.mainUrl || product.primaryMainUrl || (product.images?.back?.url ? imageUrl({ image: product.images.back }) : card.image);
+  const primaryImage = product.primaryMainUrl || primaryVariant?.mainUrl ||
+    (product.images?.back?.url ? imageUrl({ image: product.images.back }) : card.image);
+  const mainImage = selectedVariant?.mainUrl || primaryImage;
   const sideImage = variant ? variant.sideUrl : card.views.find(({ key }) => key === "side")?.url;
   const discount = calcDiscount(card.oldPrice, card.price);
   const hasOldPrice = Number.isFinite(card.oldPrice) && Number.isFinite(card.price) && card.oldPrice > card.price;
@@ -111,7 +116,7 @@ export default function ProductDetail({ product, paymentMethods = [] }) {
         <h1 className="mt-1 break-words text-[25px] font-bold leading-8 tracking-tight text-maroon lg:text-[28px] lg:leading-[35px]">{name}</h1>
         {description && <p className="mt-2 text-[13px] leading-5 text-gray-600 lg:text-sm">{description}</p>}
         {available.length === 1 && hasDescription && (
-          <p className="mt-2 text-[13px] leading-5 text-gray-600 lg:text-sm">{modelLabel(variant.modelId)}</p>
+          <p className="mt-2 text-[13px] leading-5 text-gray-600 lg:text-sm">{device}</p>
         )}
         {extraPreviews.length > 0 && (
           <div className="mt-3 flex flex-wrap items-end gap-2 text-[13px] leading-5 text-gray-700 lg:text-sm">
@@ -133,7 +138,7 @@ export default function ProductDetail({ product, paymentMethods = [] }) {
             )}
           </div>
         )}
-        {!hasPublishedCover && available.length > 1 && (
+        {useModelPicker && available.length > 1 && (
           <div className="mt-3 grid grid-cols-2 gap-2 text-[13px] leading-5 text-gray-700 lg:text-sm">
             <label className="min-w-0">
               <span className="block font-medium">{t("Brand")}</span>

@@ -2,10 +2,10 @@
 export const BRAND_NAME = "GFX Gallery";
 export const LOGO_SRC = "/images/logo.webp";
 
-// Samsung Galaxy S25 Ultra cover in Top Selling Products.
+// The admin editor still checks the pilot ID alone to select its special form.
 const PRODUCT_DETAIL_PILOT_ID = "6afdc0b1aef1be014a84c42c";
-export const productDetailPath = (id, hasPublishedCover = false) =>
-  id && (hasPublishedCover || id === PRODUCT_DETAIL_PILOT_ID) ? `/product/${id}` : null;
+export const productDetailPath = (id, isCover = false) =>
+  id && (isCover || id === PRODUCT_DETAIL_PILOT_ID) ? `/product/${encodeURIComponent(id)}` : null;
 export const PAYMENT_METHODS = (import.meta.env.VITE_PAYMENT_METHODS || "Razorpay")
   .split(",").map((method) => method.trim()).filter(Boolean);
 
